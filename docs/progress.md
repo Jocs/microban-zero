@@ -6,7 +6,7 @@
 
 ## 本轮改型
 
-- `make view`、`make simulate`、原生 PPO、MjLab 和 ONNX 独立回放共用 [CAD 改型模型](dynamics.md)。本轮模型清单、关节配置与物理场景摘要依次以 `be1c944fa774`、`bc4da2bde5ce`、`e38e6386c802` 开头。修改参数须重新生成配套证据，历史日志不能混用。
+- `make view`、`make simulate`、原生 PPO、MjLab 和 ONNX 独立回放共用 [CAD 改型模型](dynamics.md)。本轮模型清单、关节配置与物理场景摘要依次以 `be1c944fa774`、`bc4da2bde5ce`、`1c4aa06a7872` 开头。修改参数须重新生成配套证据，历史日志不能混用。
 - `make dynamics`、`make sweep` 在 Mac 离线重建的清单与仓库逐字节一致，所有 STL 通过哈希校验。用 `MB_CAD_DIR=runs/dynamics MB_SWEEP_PATH=runs/sweep.json .venv/bin/python -m pytest -q tests/test_dynamics_assets.py tests/test_sweep.py tests/test_cad_sim.py` 对新产物另测 20 项通过。试印包重建的 119 姿态检查报告与原版交付包一致，没有改打印几何。
 - 本轮已检查控制和仿真链路。**步态未通过，实机未验证。** 新角度仅用于仿真，保留实机空标定和禁止运动的默认值。
 
@@ -23,7 +23,7 @@
 | 验收项 | 状态 | 实测与证据 |
 |---|---|---|
 | 锁定依赖、资源与自检 | PASS | 重复运行 `make setup`，另在空目录按 SHA 获取并检查原始网格与 MJCF。 `./mb doctor` 显示 motion_enabled 为 false。 |
-| 自动化断言与静态检查 | PASS | Mac 上首轮 108 项，C1 改版后 183 项，恢复原件后 187 项，接入改型仿真后 `make test` 通过 217 项，`make lint` 通过。覆盖映射、限幅、动作历史、过期请求、IMU、控制器重启、协议、标定、回放、物理和交付文件。详见 [tests](../tests/)。 |
+| 自动化断言与静态检查 | PASS | Mac 上首轮 108 项，C1 改版后 183 项，恢复原件后 187 项，接入改型仿真后 `make test` 通过 218 项，`make lint` 通过。覆盖映射、限幅、动作历史、过期请求、IMU、控制器重启、协议、标定、回放、物理和交付文件。详见 [tests](../tests/)。 |
 | 模拟设备 | PASS | `make demo`。600 帧，50 Hz 虚拟时钟，输入种子 1910。第 0 帧 DISARMED，1 保持，2 回中，3 站立，100 浅蹲，250 接受速度，350 停步，358 回到站立。见 `runs/demo/summary.json`。 |
 | 失效保护 | PASS | 两种后端均在 400 抑制新目标，401 锁定，405 恢复供数，599 仍禁用。检查 `ticks.jsonl` 的 imu_fresh、reason、state、target、ticks。锁定后不自动解锁。 |
 | 独立重算与反例 | PASS | 模拟和物理日志均从原始输入重算全部控制帧，最大目标误差 0 rad。第 175 帧右膝期望值改动 0.01 rad 被检出。见 `runs/{demo,free}/replay.json`。 |
@@ -31,6 +31,7 @@
 | 固定骨盆逐轴脉冲 | PASS | 19/19 的世界坐标轴、传动、位置响应符号和幅值通过。固定基座 19 速度自由度，自由基座 25。见 `runs/sim/summary.json`。 |
 | 重力和接触 | PASS | 零位足底 (19, ±36, 4.3869) mm，释放后 500 步，躯干下降约 5.36 mm，两足均检测到地面接触。 |
 | 自由基座闭环保护 | PASS | `make simulate` 运行 6,000 物理步。第 99、175 帧躯干高度约 166.64、161.57 mm，浅蹲时双膝反馈约 0.396 rad。第 401 帧禁用执行器，第 418 帧重力投影 z 高于 −0.5，末帧躯干降到约 61.46 mm。**失扭后倾倒**，只验证故障处理。见 `runs/free/summary.json`。 |
+| 仿真反馈逐帧复核 | PASS | 用 148 件 CAD 逐帧复查自由基座的 19 轴反馈。锁定前 401 帧中，双肩横滚在零位附近曾有 399 帧出现干涉。将双肩软限位提前 0.002 rad 后，同一阈值下检出 0 帧。未改打印件、关节范围或控制器容差。见 [扫描方法](sweep.md) 和 `runs/free/cad_feedback.json`。 |
 | 图形与报告 | PASS | 在 Mac 实际运行 GLFW 查看器、回放及第 405 帧定位，逐关节模式显示适配后的行程。固定骨盆 19 轴各运行 250 帧，均未锁定。截取 `runs/inspector.png`、`runs/cad-squat.png`、`runs/replay.png`。 |
 
 模拟和仿真的 work_ms 是当前主机的墙钟耗时。超出 20 ms 的周期逐项记在摘要及 HTML 中。时钟按帧独立推进，不把 Mac 耗时作为 ZERO 性能结论。模拟故障处理也不能证明实物急停能切断动力。
@@ -61,20 +62,20 @@
 
 ## M2 · 策略与独立回放
 
-本次原生训练和导出用 `--out runs/training/cad-final`，下文简写为 `D`。另在 `D/mock/` 和 `D/mjlab/` 隔离测试网络与 MjLab 结果。旧场景的 NPZ、ONNX 与恢复训练检查点均拒绝混用。[复现命令](training.md)
+本次原生训练和导出用 `--out runs/training/cad-guard`，下文简写为 `D`。另在 `D/mock/` 和 `D/mjlab/` 隔离测试网络与 MjLab 结果。旧场景的 NPZ、ONNX 与恢复训练检查点均拒绝混用。[复现命令](training.md)
 
 | 验收项 | 状态 | 实测与证据 |
 |---|---|---|
 | 上游无策略基线 | PASS | 原始 mjlab_microban 场景 19 轴、818.90954 g，CPU 步进 100 次。未使用原机权重。 |
 | 执行器候选 | PASS | 对照 MOZI 和飞特 M6 参数及控制律，运行合成摆臂输入。见 `runs/training/identify-*/summary.json`。真实辨识仍缺独立负载轨迹。 |
 | 原生速度任务 | PASS | `make train-smoke` 验证 3 次重置、36 帧观测与奖励。短流程 30 组 × 96 帧全部执行，不判定步态通过。 |
-| MjLab 注册和 CPU 冒烟 | PASS | Warp CPU 原机和改型各运行 3 帧，接触峰值分别 20、8，约束峰值 99、45，均在 256/1024 容量内。改型另查正负饱和动作的限幅、限速和复位。见 `runs/training/mjlab-20261226T110349564117Z/`、`mjlab-20261226T110350031311Z/`。 |
-| 原生 CPU PPO 短训练 | PASS | 种子 7，2 环境 × 24 步 × 2 轮共 96 样本。仅验证优化器和保存。见 `D/train-20261226T110350380436Z/metrics.jsonl`。 |
-| FP32 导出 | PASS | 255 组固定输入及 48 组训练观测。训练器和 ORT 最大绝对动作差约 2.24×10⁻⁸。见 `D/export-20261226T110351770269Z/policy/verification.json`。 |
-| 独立零速实验 | PASS | 自由基座预稳 25 帧，原生小样本策略零速推理 1,500 次，30 s 水平净位移 1.03 mm、偏航 −0.504°。见 `D/zero-speed-20261226T110352318571Z/summary.json`。 |
-| 完整动作矩阵 | **FAIL** | 原生小样本策略完成 30 组，动作通过 **0/30**。共 73,050 控制帧、730,500 物理步。起步加前进净 x 位移约 −0.567 至 +0.028 mm，最大转角绝对值 <0.099°。未达到 1 m 和左右各 45°。见 `D/sim-accept-20261226T110353585566Z/cases.jsonl`。 |
-| MjLab 单轮训练与导出 | PASS | Warp CPU + RSL-RL，种子 7，2 环境 × 24 步共 48 样本。430 组输入的 PyTorch 与 ORT 最大绝对动作差 2.09×10⁻⁷。见 `D/mjlab/export-20261226T110359582248Z/`。 |
-| MjLab 策略的短回放 | **FAIL** | 30 组均在 24–49 帧后触发 `feedback_limit`，累计 891 帧。涉及左右肩横滚或左髋横滚，2 个采样帧有碰撞。未放宽控制器容差。查看 `D/mjlab/sim-accept-20261226T110400132100Z/cases.jsonl` 中的 `limit_feedback`。未用这份策略执行完整动作验收。 |
+| MjLab 注册和 CPU 冒烟 | PASS | Warp CPU 原机和改型各运行 3 帧，接触峰值分别 20、8，约束峰值 99、45，均在 256/1024 容量内。改型另查正负饱和动作的限幅、限速和复位。见 `runs/training/mjlab-20261226T111105077721Z/`、`mjlab-20261226T111105579964Z/`。 |
+| 原生 CPU PPO 短训练 | PASS | 种子 7，2 环境 × 24 步 × 2 轮共 96 样本。仅验证优化器和保存。见 `D/train-20261226T111100517790Z/metrics.jsonl`。 |
+| FP32 导出 | PASS | 255 组固定输入及 48 组训练观测。训练器和 ORT 最大绝对动作差约 2.98×10⁻⁸。见 `D/export-20261226T111101946109Z/policy/verification.json`。 |
+| 独立零速实验 | PASS | 自由基座预稳 25 帧，原生小样本策略零速推理 1,500 次，30 s 水平净位移 0.776 mm、偏航 −0.510°。见 `D/zero-speed-20261226T111102519837Z/summary.json`。 |
+| 完整动作矩阵 | **FAIL** | 原生小样本策略完成 30 组，动作通过 **0/30**。共 73,050 控制帧、730,500 物理步。起步加前进净 x 位移约 −0.393 至 +0.014 mm，最大转角绝对值 <0.156°。未记录碰撞、越限、跌倒或故障。未达到 1 m 和左右各 45°。见 `D/sim-accept-20261226T111103720637Z/cases.jsonl`。 |
+| MjLab 单轮训练与导出 | PASS | Warp CPU + RSL-RL，种子 7，2 环境 × 24 步共 48 样本。430 组输入的 PyTorch 与 ORT 最大绝对动作差 1.79×10⁻⁷。见 `D/mjlab/export-20261226T111109882897Z/`。 |
+| MjLab 策略的短回放 | **FAIL** | 30 组均在 24–47 帧后触发 `feedback_limit`，累计 890 帧。涉及左右肩横滚或左髋横滚，未记录碰撞或跌倒。未放宽控制器容差。查看 `D/mjlab/sim-accept-20261226T111110444588Z/cases.jsonl` 中的 `limit_feedback`。未用这份策略执行完整动作验收。 |
 | 正式训练与实测参数 | BLOCKED | 没有 Linux NVIDIA 训练环境、实测模型或独立辨识数据。无可部署策略。[命令与限制](training.md) |
 
 完整矩阵中的 30 秒站立是控制器中立位保持，停车指标在未能起步的情况下不能证明动态停步。单独的零速实验才在站立阶段持续调用策略。校验和数值一致性不能代替动作验收。

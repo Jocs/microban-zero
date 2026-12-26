@@ -74,7 +74,7 @@ def assembly(free):
                 ET.SubElement(body, "site", name=name, pos=vec(point), rgba="0 0 0 0")
         else:
             j = joints[key]
-            ET.SubElement(
+            hinge = ET.SubElement(
                 body,
                 "joint",
                 name=key,
@@ -83,6 +83,10 @@ def assembly(free):
                 range=vec([j.lower, j.upper]),
                 **PASSIVE,
             )
+            # At neutral the shoulder fork touches the case. Activate the soft
+            # stop slightly before its edge instead of relaxing the feedback check.
+            if key.endswith("_shoulder_roll"):
+                hinge.set("margin", "0.002")
         for child in source.findall("body"):
             attach(child, key, child.find("joint").get("name"))
 

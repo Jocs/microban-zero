@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.12,<3.14"
 # dependencies = ["cadquery==2.6.1", "cadquery-ocp==7.8.1.1.post1", "numpy==2.3.5",
-#                 "trimesh==4.9.0", "manifold3d==3.3.2"]
+#                 "trimesh==4.9.0", "manifold3d==3.3.2", "mujoco==3.7.0"]
 # ///
 """Derive *simulation* bounds from sampled intersections in the trial CAD."""
 
@@ -154,7 +154,42 @@ def coupled(query, initial):
     return limits, before
 
 
-def generate(params, fetch):
+def check_feedback(query, path, geometry, limits):
+    """Check the measured poses in the free-base log up to the fault latch."""
+    from mb.assets import verify_cad
+    from mb.demo import compare, read_ticks
+    from mb.joints import JOINTS
+
+    report = json.loads(path.with_name("summary.json").read_text())
+    if (
+        report["backend"] != "MuJoCo CPU"
+        or report["scenario"] != "imu_freeze"
+        or report["result"] != "PASS"
+        or verify_cad()["geometry_id"] != geometry
+        or limits != {j.name: [j.lower, j.upper] for j in JOINTS}
+    ):
+        raise ValueError("Expected a passing free-base run for this CAD and joint sweep")
+    rows = read_ticks(path)
+    compare(rows, report)
+    names = {j.id: j.name for j in JOINTS}
+    count = report["actual"]["lock"]
+    for row in rows[:count]:
+        # Use raw q, including any soft-stop penetration, never clipped targets.
+        angles = {names[r["id"]]: r["q"] for r in row["input"]["rows"]}
+        if hits := query(angles):
+            raise ValueError(f"CAD overlap at feedback frame {row['frame']}: {hits}")
+    return {
+        "run_id": report["run_id"],
+        "simulation": report["simulation"],
+        "cad_sha256": report["cad_sha256"],
+        "joint_sha256": report["joint_sha256"],
+        "frames": count,
+        "conflicts": [],
+        "hardware": "NOT_RUN",
+    }
+
+
+def generate(params, fetch, feedback=None):
     from hardware.cad import build, check, original
 
     original.source(fetch)
@@ -180,6 +215,12 @@ def generate(params, fetch):
         if count:
             raise ValueError(f"Rejected {label}: {result['conflicts'][0]}")
     dimensions = build.dimensions(params)
+    geometry = geometry_id(dimensions)
+    if feedback:
+        evidence = check_feedback(query, feedback, geometry, limits)
+        evidence["overlap_threshold_mm3"] = check.VOLUME_TOL
+        build.write_json(feedback.with_name("cad_feedback.json"), evidence)
+        print(f"feedback · 0/{evidence['frames']} conflicts", flush=True)
     return {
         "stage": "SIMULATION_ONLY",
         "hardware": "NOT_RUN",
@@ -188,7 +229,7 @@ def generate(params, fetch):
             "commit"
         ],
         "dimensions": dimensions,
-        "geometry_id": geometry_id(dimensions),
+        "geometry_id": geometry,
         "parts": len(models),
         "overlap_threshold_mm3": check.VOLUME_TOL,
         "step_rad": STEP,
@@ -210,9 +251,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fetch", action="store_true", help="fetch pinned STEP and URDF if absent")
     parser.add_argument("--dimensions", type=Path, help="same overrides as make cad")
+    parser.add_argument("--feedback", type=Path, help="check pre-fault poses from free/ticks.jsonl")
     parser.add_argument("--out", type=Path, default=ROOT / "runs/sweep.json")
     args = parser.parse_args()
-    report = generate(build.parameters(args.dimensions), args.fetch)
+    report = generate(build.parameters(args.dimensions), args.fetch, args.feedback)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     build.write_json(args.out, report)
     print(f"SIMULATION_ONLY · hardware NOT_RUN · {args.out.resolve()}")

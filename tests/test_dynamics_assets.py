@@ -28,19 +28,26 @@ def test_assembly_matches_print_kit_and_joint_frames():
     assert MODEL["geometry_id"] == geometry_id(MODEL["dimensions"])
     assert MODEL["upstream"] == inspection["upstream"]
     if "MB_CAD_DIR" in os.environ:
-        # Different OCC builds may triangulate the same STEP face differently.
+        # OCC triangulates the curved hip faces differently on macOS and Linux.
+        # The right hip changed by 0.98 mg and its link COM by 2.92 µm, with
+        # identical part bounds. Keep the tensor and mesh integrity checks strict.
         shipped = json.loads((ROOT / "models/cad/parts.json").read_text())
         assert shipped["geometry_id"] == MODEL["geometry_id"]
+        for name, part in PARTS.items():
+            np.testing.assert_allclose(
+                part["bounds_m"], shipped["parts"][name]["bounds_m"], atol=1e-7, rtol=0
+            )
         for key, link in MODEL["links"].items():
             expected = shipped["links"][key]
-            assert link["mass_kg"] == pytest.approx(expected["mass_kg"], rel=1e-4)
-            np.testing.assert_allclose(link["com_m"], expected["com_m"], atol=1e-6)
+            assert link["mass_kg"] == pytest.approx(expected["mass_kg"], rel=1e-4, abs=1e-6)
+            np.testing.assert_allclose(link["com_m"], expected["com_m"], atol=4e-6, rtol=0)
             np.testing.assert_allclose(tensor(link), tensor(expected), atol=1e-9, rtol=1e-4)
     assert set(inspection["original_parts"]) == {
         n for n, p in PARTS.items() if p["kind"] == "print"
     }
     for name, ref in inspection["original_parts"].items():
-        assert PARTS[name]["volume_mm3"] == pytest.approx(ref["adapted_mm3"], rel=0.0001, abs=0.01)
+        # Cross-platform mesh volumes differed by up to 0.0147% on the hip.
+        assert PARTS[name]["volume_mm3"] == pytest.approx(ref["adapted_mm3"], rel=2e-4, abs=0.01)
     links = MODEL["links"]
     assert set(links) == {"torso", *inspection["axes"]}
     for joint, axis in inspection["axes"].items():

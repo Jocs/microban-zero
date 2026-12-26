@@ -85,6 +85,8 @@ open runs/cad/index.html
 
 日常查看无需重建。改机械参数时，使用与打印件相同的 `--dimensions`，分别运行 `make dynamics ARGS=--fetch` 和 `make sweep ARGS=--fetch`。前者导出网格、碰撞体和惯量，后者扫描单轴及组合姿态。默认写入 `runs/`，不覆盖仓库内的[已审阅模型](models/cad)。[参数化重建和复核](docs/dynamics.md) · [扫描结果](docs/sweep.md)
 
+要检查自由基座仿真中的实际姿态，先运行 `make simulate`，再运行 `make sweep ARGS="--fetch --feedback runs/free/ticks.jsonl"`。程序用锁定前 401 帧的关节反馈复查 CAD 干涉，结果写入 `runs/free/cad_feedback.json`。这项检查只覆盖采样姿态。
+
 升级后请重新运行 `make demo`、`make simulate` 生成回放。旧日志、旧检查点和旧策略包与新模型不兼容。
 
 ## 采购与试装前先核对三项

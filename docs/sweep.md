@@ -7,11 +7,22 @@
 在仓库根目录执行。首次用 `--fetch` 获取并校验锁定的 Microban STEP 和 URDF。文件已缓存时可去掉该参数并离线运行。重建默认写入 `runs/`，不修改已审阅的模型文件。
 
 ```sh
-PYTHONPATH=. uv run --script hardware/cad/sweep.py --fetch
+make sweep ARGS=--fetch
 MB_SWEEP_PATH=runs/sweep.json .venv/bin/python -m pytest -q tests/test_sweep.py
 ```
 
 修改配合间隙时，向扫描和装配生成命令传入同一份 `--dimensions local/fit-v2.json`。比较输出的 `dimensions` 及 `geometry_id`，防止新网格配上旧扫描。自定义尺寸需要审阅新的干涉记录与候选范围，默认回归测试针对仓库发布的尺寸。
+
+## 用仿真反馈复查干涉
+
+在 `make setup` 后可把默认扫描和自由基座复核合在一次运行中。
+
+```sh
+make simulate
+make sweep ARGS="--fetch --feedback runs/free/ticks.jsonl"
+```
+
+程序先核对 CAD、关节范围和物理场景，再重算 600 帧控制日志。取锁定前第 0 至 400 帧的 19 轴反馈角 `q`，按舵机 ID 还原每帧姿态，保留软限位造成的偏差。用同一套 CAD 求交，超过 0.001 mm³ 时报告首个冲突帧和零件对。通过后在日志旁写入 `cad_feedback.json`，不改变扫描清单。检查间隔为 20 ms，未覆盖间隔内的物理子步及失扭后的跌倒过程。
 
 ## 如何读取记录
 
