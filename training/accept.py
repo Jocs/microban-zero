@@ -1,6 +1,5 @@
 """Free-base evaluation. A full numerical run can still fail the walking criteria."""
 
-import itertools
 import json
 import math
 from concurrent.futures import ProcessPoolExecutor
@@ -14,24 +13,10 @@ from mb.control import Controller, imu_sample, packet, request
 from mb.joints import FEEDBACK_TOLERANCE, JOINTS
 from mb.policy import OnnxPolicy
 from mb.sim import load_model
+from mb.trials import PLAN, SHORT, TRIALS, ZERO_SPEED, motion_checks
 
 from .export import file_hash
 from .task import PERIOD, Domain, Velocity, identity
-
-# 30 s stand, ramp to 0.10 m/s, 1 m including ramp, stop, both turns with a pause.
-PLAN = (
-    ("stand", 1500, 0, 0),
-    ("start", 20, 0.05, 0),
-    ("walk", 490, 0.10, 0),
-    ("stop", 125, 0, 0),
-    ("left", 100, 0, math.pi / 8),
-    ("pause", 50, 0, 0),
-    ("right", 100, 0, -math.pi / 8),
-    ("rest", 50, 0, 0),
-)
-ZERO_SPEED = (("settle", 25, 0, 0), ("zero_speed", 1500, 0, 0))
-SHORT = tuple((k, 12, v, w) for k, _, v, w in PLAN)
-TRIALS = tuple(itertools.product((0, 1, 2), (0.0, 0.012), range(5)))
 
 
 def limit_violations(rows):
@@ -109,26 +94,7 @@ def evaluate(env, policy, domain, seed, plan=PLAN):
         segments=segments,
         **stats,
     )
-    checks = {
-        "controller": fault is None,
-        "upright": not stats["fall"],
-        "no_collision": not stats["collision"],
-        "no_limit": not stats["limit"] and not limit_feedback,
-    }
-    if frames == sum(p[1] for p in PLAN) and plan == PLAN:
-        s = segments
-        checks.update(
-            stand=math.hypot(s["stand"]["dx_m"], s["stand"]["dy_m"]) < 0.05,
-            distance=abs(s["start"]["dx_m"] + s["walk"]["dx_m"] - 1) <= 0.15,
-            stop=s["stop"]["last_motion_s"] <= 2,
-            left=abs(s["left"]["yaw_deg"] - 45) <= 10,
-            right=abs(s["right"]["yaw_deg"] + 45) <= 10,
-        )
-    elif plan == ZERO_SPEED and "zero_speed" in segments:
-        z = segments["zero_speed"]
-        checks.update(complete=z["frames"] == 1500, drift=math.hypot(z["dx_m"], z["dy_m"]) < 0.05)
-    else:
-        checks["complete"] = False
+    checks = motion_checks(metrics, plan)
     return dict(**metrics, checks=checks, passed=all(checks.values()))
 
 
