@@ -6,6 +6,10 @@ Read `MVP.md` for milestones, joint mappings, and acceptance criteria. `CODEX-PR
 
 For the first software milestone (M0), follow the layout proposed in `MVP.md` §3. Put the `mb` CLI and control logic in `src/`, joint definitions in `configs/`, model assets in `models/`, and application tests in `tests/`. Exclude `runs/` (generated reports) and `local/` (per-robot data) from commits.
 
+## Mechanical Design
+
+**原版优先、最小改动、必要兼容。** Start from the original Rhoban Microban STEP assembly mapped in `hardware/cad/original.py`. Reuse unchanged parts as-is. Preserve the exterior, proportions, and all 19 joint axes. Limit edits to local, parametric changes required to fit the HD-1910-C001, Radxa ZERO 3W, and Pollen C1. Document the specific fit or clearance issue behind each change and verify it with `make cad ARGS=--fetch`.
+
 ## Local Development Commands
 
 The bench tools use only the Python 3.10+ standard library and need no build step. From the repository root, run `cd references/bench` first.
