@@ -8,10 +8,24 @@ import argparse
 import hashlib
 import json
 import subprocess
+import tempfile
 from pathlib import Path
 from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parent
+
+
+def git_blob(repo, commit, filename):
+    """Read one blob at the pinned commit without checking out an upstream tree."""
+    with tempfile.TemporaryDirectory() as tmp:
+
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=tmp, timeout=180)
+
+        git("init", "-q")
+        git("remote", "add", "origin", f"https://github.com/{repo}.git")
+        git("fetch", "-q", "--depth=1", "--filter=blob:none", "origin", commit)
+        return git("cat-file", "blob", f"{commit}:{filename}")
 
 
 def verified_files(cache, fetch=False, suffixes=None):
@@ -28,17 +42,23 @@ def verified_files(cache, fetch=False, suffixes=None):
             if missing:
                 if not fetch:
                     raise FileNotFoundError(f"缺少 {path}。可用 --fetch 获取授权范围内的资料。")
-                data = subprocess.check_output(
-                    [
-                        "curl",
-                        "-fsSL",
-                        "--max-time",
-                        "90",
-                        "--retry",
-                        "2",
-                        f"{base}/{quote(filename)}",
-                    ]
-                )
+                try:
+                    data = subprocess.check_output(
+                        [
+                            "curl",
+                            "-fsSL",
+                            "--max-time",
+                            "90",
+                            "--retry",
+                            "2",
+                            f"{base}/{quote(filename)}",
+                        ]
+                    )
+                except subprocess.CalledProcessError:
+                    print(
+                        f"原始文件下载失败，改用 Git 读取相同提交 · {repo}/{filename}", flush=True
+                    )
+                    data = git_blob(repo, source["commit"], filename)
             else:
                 data = path.read_bytes()
             if hashlib.sha256(data).hexdigest() != expected:

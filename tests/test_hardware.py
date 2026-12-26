@@ -62,3 +62,29 @@ def test_source_check_fails_closed(tmp_path):
     with pytest.raises(ValueError, match="SHA256"):
         list(verified_files(tmp_path))
     assert path.read_text() == "corrupt"
+
+
+def test_failed_raw_download_uses_same_commit_and_checks_digest(tmp_path, monkeypatch):
+    import subprocess
+
+    from hardware import compare
+
+    def unavailable(cmd):
+        raise subprocess.CalledProcessError(22, cmd)
+
+    calls = []
+    monkeypatch.setattr(compare.subprocess, "check_output", unavailable)
+
+    def changed(repo, commit, name):
+        calls.append((repo, commit, name))
+        return b"untrusted"
+
+    monkeypatch.setattr(compare, "git_blob", changed)
+    with pytest.raises(ValueError, match="SHA256"):
+        list(verified_files(tmp_path, fetch=True, suffixes=("drawing.webp",)))
+    repo = "ftservo/ftservo-wiki"
+    expected = json.loads((HERE / "sources.json").read_text())[repo]
+    assert calls == [
+        (repo, expected["commit"], "docs/products/models/hd-1910-c001/images/drawing.webp")
+    ]
+    assert not list(tmp_path.rglob("drawing.webp"))

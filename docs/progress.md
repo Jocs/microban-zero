@@ -8,6 +8,8 @@
 
 [首轮 Ubuntu CPU 工作流](https://github.com/Jocs/microban-zero/actions/runs/51906947186)从空环境完成安装、静态检查、108 项测试、模拟、无头物理、两种回放、训练任务冒烟和 ONNX 测试导出。下载该次 `cpu-evidence` 后在 Mac 复算 Linux 的模拟和自由基座日志，两份均为 600 帧，最大目标误差均为 0 rad。逐帧跨平台对照，状态与 19 轴编码输出完全相同。另从公开远端克隆至新目录，按 README 完成安装，在 UV_OFFLINE 模式下复跑演示、物理检查和回放。联网后再次从该克隆获取必要资料，复核左踝、装机尺寸、原始模型和执行器参数。
 
+[首次新增 CAD 检查的工作流](https://github.com/Jocs/microban-zero/actions/runs/51914505897)在获取飞特尺寸图时收到 HTTP 503，后续步骤未运行。已将机械检查放到 M0 流程之后，下载错误时改用 Git 读取相同提交的文件。本机复取该图，45,204 字节且 SHA-256 匹配。补充了错误内容拒绝落盘的测试。
+
 复核其他工作流产物时，先把解压后的 `demo/`、`free/` 目录放在 `local/ci/` 下，保留各自的 `summary.json`。分别执行 `./mb replay local/ci/demo/ticks.jsonl` 和 `./mb replay local/ci/free/ticks.jsonl`。模型和配置必须与产物版本一致。
 
 ## M0 · 可重复的离线演示
@@ -15,7 +17,7 @@
 | 验收项 | 状态 | 实测与证据 |
 |---|---|---|
 | 锁定依赖、资源与自检 | PASS | 重复运行 `make setup`，另在空目录按 SHA 获取并检查原始网格与 MJCF。 `./mb doctor` 显示 motion_enabled 为 false。 |
-| 自动化断言与静态检查 | PASS | Mac 上首轮 108 项，补齐机械及 IMU 复核后 `make test` 通过 152 项，`make lint` 通过。覆盖映射、限幅、动作历史、过期请求、IMU、控制器重启、协议、标定、回放和物理。详见 [tests](../tests/)。 |
+| 自动化断言与静态检查 | PASS | Mac 上首轮 108 项，补齐机械及 IMU 复核后 `make test` 通过 153 项，`make lint` 通过。覆盖映射、限幅、动作历史、过期请求、IMU、控制器重启、协议、标定、回放和物理。详见 [tests](../tests/)。 |
 | 模拟设备 | PASS | `make demo`。600 帧，50 Hz 虚拟时钟，输入种子 1910。第 0 帧 DISARMED，1 保持，2 回中，3 站立，100 浅蹲，250 接受速度，350 停步，358 回到站立。见 `runs/demo/summary.json`。 |
 | 失效保护 | PASS | 两种后端均在 400 抑制新目标，401 锁定，405 恢复供数，599 仍禁用。检查 `ticks.jsonl` 的 imu_fresh、reason、state、target、ticks。锁定后不自动解锁。 |
 | 独立重算与反例 | PASS | 模拟和物理日志均从原始输入重算全部控制帧，最大目标误差 0 rad。第 175 帧右膝期望值改动 0.01 rad 被检出。见 `runs/{demo,free}/replay.json`。 |
