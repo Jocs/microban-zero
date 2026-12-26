@@ -1,7 +1,7 @@
 # Microban Zero · 19 自由度双足人形机器人
 
 [![CPU 自动验证](https://github.com/Jocs/microban-zero/actions/workflows/cpu.yml/badge.svg?branch=main)](https://github.com/Jocs/microban-zero/actions/workflows/cpu.yml)
-[复刻进度](docs/progress.md) · [下载试装包](https://github.com/Jocs/microban-zero/raw/main/hardware/print/microban-zero-trial.zip) · [打印与装配](hardware/print/README.md) · [项目目标](MVP.md)
+[复刻进度](docs/progress.md) · [本地中控台](docs/console.md) · [下载试装包](https://github.com/Jocs/microban-zero/raw/main/hardware/print/microban-zero-trial.zip) · [打印与装配](hardware/print/README.md) · [项目目标](MVP.md)
 
 Microban Zero 是一款可 3D 打印的双足人形机器人，独立复刻自 [Rhoban Microban](https://github.com/Rhoban/microban)。我们保留原机的头型、胸壳、四肢比例和 19 条关节轴线，只为飞特 HD-1910-C001、瑞莎 ZERO 3W 和 Pollen C1 的安装与走线做局部修改。[改型 CAD](models/cad/parts.json) 零位高度约 **32.7 cm**，整机估算质量约 **892 g**。
 
@@ -26,6 +26,18 @@ make view
 ```
 
 首次安装需要联网，`make setup` 会用 Python 3.12 创建 `.venv/`、安装锁定的依赖并校验模型。后续演示可离线运行，无需机器人或训练 GPU。没有图形桌面时，用下方的 `make sim-smoke` 和 `make simulate` 代替 `make view`。
+
+### 打开本地中控台
+
+完成 `make setup` 后，在仓库根目录执行 `make console`，用浏览器打开 [http://127.0.0.1:7819/](http://127.0.0.1:7819/)。第一次构建需要 Node.js 20.19+（20.x）或 22.12+ 和 npm。已构建的页面可用 `./mb console` 直接离线启动。服务仅监听本机，按 `Ctrl+C` 退出。
+
+[![中控台显示第 175 帧的 MuJoCo 浅蹲、右膝反馈和目标曲线](docs/images/console.png)](docs/console.md#3-操作者从哪里开始)
+
+- **回看故障**　没有记录时点「生成 MuJoCo 演示」。在「日志与回放」点第 400 帧，按右方向键看第 401 帧的锁定，再点第 405 帧检查供数恢复。点「开始复算」可验证原始日志和副本中的差异。
+- **试操控**　在「操控」启动固定基座仿真，依次申请控制、使能仿真，按住 `S` 浅蹲，松手停步。`W`、`A`、`D` 用于检查速度请求。演示策略为 `MOCK`，实机运动未开放。
+- **准备标定**　在「台架与标定」选择左踝，查看 ID 15、16 的缺项。零位和正方向只在屏幕上展示。实测、签核和台架访问见[逐机标定](docs/diagnostics.md#使用中控台)。
+
+仅查看已有记录可执行 `./mb console --read-only`。有关前端开发、浏览器测试和数据目录，见[中控台使用说明](docs/console.md#3-操作者从哪里开始)。
 
 ### 在三维窗口里试一遍
 

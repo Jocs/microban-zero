@@ -14,6 +14,12 @@
 
 首次执行 `make setup` 需要能访问 GitHub、PyPI 和 Python 下载源。模型缓存在 `local/assets/<提交号>/`。检查失败时先保留现场，将对应目录改名移出后再运行 setup。仅需要重新下载时也可用 `PYTHONPATH=src .venv/bin/python -m mb.assets`。更新上游时请在同一提交重新核对常量、XML、URDF 和 CAD 的对应关系，重新导出策略、复跑验收，勿直接替换单个网格。
 
+## 本地中控台
+
+- 界面风格参考 [Microduck Farm](https://microduckfarm.dev/)，观察了深色导航、黄条、纸色背景与描边按钮。图标标识独立绘制，机器人网格使用本仓库的 [CAD 清单](../models/cad/parts.json)。[kissqy 功能调研](console.md#2-kissqy-中控台调研与取舍)仅用于筛选操作流程。
+- [前端版本锁](../web/package-lock.json)记录 React、Lucide、Tailwind CSS、Vite 和 Playwright 等依赖版本与完整性摘要。构建生成 `web/dist/licenses.txt`，列出打包的 React、React DOM、Scheduler 和 Lucide React 许可。
+- [DM Sans](https://github.com/googlefonts/dm-fonts) 采用 SIL Open Font License 1.1，随包保留[原许可](../web/public/DM-Sans-OFL.txt)。本地拉丁字符字体 `dm.woff2` 的 SHA-256 为 `9fea608a947e67020c33cad9a6fe3d60c54119dfb8cff87768a8117a15ed7543`。中文由系统字体呈现。
+
 ## 改型模型
 
 [装配生成器](../src/mb/assembly.py)按原版 MJCF 关节树装入 [CAD 资产](dynamics.md)。关节轴线、连杆相对位置、质量、惯量、外形、足底和 U11 位置取自同一份 [parts.json](../models/cad/parts.json)。运行时核对网格摘要及[限位扫描](sweep.md)的几何版本。训练、导出、物理日志与回放记录模型和限位哈希。旧策略重新训练并导出。

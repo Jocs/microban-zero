@@ -1,8 +1,8 @@
 # Microban Zero 复刻进度
 
-更新于 2026-12-26 · [返回首页](../README.md) · [MVP 验收标准](../MVP.md) · [本次验证版本 ff7d623](https://github.com/Jocs/microban-zero/commit/ff7d623ad3b4fccb8d3e7f476b76c7aadbceb684) · [Ubuntu 验证记录](https://github.com/Jocs/microban-zero/actions/runs/51939798093)
+更新于 2026-12-26 · [返回首页](../README.md) · [MVP 验收标准](../MVP.md) · [既有 M0 验证版本 ff7d623](https://github.com/Jocs/microban-zero/commit/ff7d623ad3b4fccb8d3e7f476b76c7aadbceb684) · [Ubuntu 验证记录](https://github.com/Jocs/microban-zero/actions/runs/51939798093)
 
-**已完成 M0。当前主线是 M1 的量规试印和左踝试装，M2 的训练工作并行推进。** 现在可以复现改型 CAD、MuJoCo 仿真和故障保护。尚无经过验收的步态、可投产的结构件或能行走的实机。
+**已完成 M0。当前主线是 M1 的量规试印和左踝试装，M2 的训练工作并行推进。** 已接入[本地中控台](#本地中控台)，现在可以复现改型 CAD、MuJoCo 仿真和故障保护。尚无经过验收的步态、可投产的结构件或能行走的实机。
 
 | 阶段 | 当前状态 | 已完成 | 待完成 |
 |---|---|---|---|
@@ -28,6 +28,41 @@
 | 独立回放 | `PASS` | 两份 600 帧日志的目标最大误差均为 0 rad，均检出第 175 帧人为引入的 0.01 rad 偏差。Mac 复算 Ubuntu 日志，逐帧状态和 19 轴编码输出一致。 |
 
 **验收边界**　故障锁定只验证软件反应。电脑上的虚拟周期与工作耗时不能证明 ZERO 3W 能按时完成控制，也没有验证实物看门狗、动力切断或跌倒保护。
+
+## 本地中控台
+
+在 Mac 上完成 `make setup` 后运行 `make console`，打开 [127.0.0.1:7819](http://127.0.0.1:7819/)。[需求和用法](console.md)列出了 M1 至 M3 的目标。下表只记录本次工作区的离线验证，页首的 Ubuntu 链接对应先前的 M0 版本。
+
+| [总览](images/console.png) | [台架与标定](images/console-calibration.png) |
+|---|---|
+| ![第 175 帧右膝曲线](images/console.png) | ![左踝正方向与审计](images/console-calibration.png) |
+| [仿真操控](images/console-control.png) | [日志与回放](images/console-replay.png) |
+| ![固定基座浅蹲](images/console-control.png) | ![第 400 帧事件和逐帧复算](images/console-replay.png) |
+
+| 验收项 | 结果 | 实际证据与缺口 |
+|---|---|---|
+| C01 离线总览 | `PASS` | 无记录时按需生成两种演示。点选 CAD、关节表和曲线联动，右膝 ID 24，头部 ID 51 独立保持。WebGL 不可用时可查看骨架。[自定义下拉菜单](images/console-dropdown.png)支持键盘选轴和触屏操作。浏览器测试未检测到外部网络请求。 |
+| C02 故障复算 | `PASS` | MOCK 和自由基座 MuJoCo 均为 600 帧。第 400 帧抑制新目标，401 帧锁定，405 帧恢复供数，到 599 帧仍禁用。两份日志复算最大误差均为 0 rad，均检出副本中第 175 帧右膝 0.01 rad 的改动。 |
+| C03 操控、回看和导出 | `PASS` | 固定基座仿真试过浅蹲、前进、双向转向、回中、停步、故障和复位。回放只读，摘要按字段脱敏，完整 ZIP 需确认。缺摘要、截断、字段重复、非有限数值、错误版本或哈希不能通过复算。同目录更换运行后须刷新选择，旧编号不能复算或导出新记录。 |
+| C04 分段审计 | `PASS` | 空模板 2、6、12、19 轴各缺 5、9、15、23 项，CLI 均按预期返回 2。测试覆盖错误方向、缺签核、越界、版本冲突、写盘失败、换板时隔离夹具样本和恢复后重新复核。测试档案仅位于临时目录。 |
+| C05 台架 | 伪设备 `PASS`，实物 `BLOCKED` | 伪串口和伪 I²C 覆盖错板、芯片不符、反射矩阵、乱序、重号、缺轴和坏包。未打开真实设备，尚无逐板和逐机实测。 |
+| C06 策略与影子 | 证据核对 `PASS`，动作 `FAIL`，现场 `BLOCKED` | 重跑 MOCK 短测 30 组 × 96 帧、PPO 零速 1,500 次。PPO 完整矩阵每次 30 组共 73,050 帧，复跑的逐案文件逐字节一致，通过 0/30。前进、左转、右转均未达标。影子用隔离记录验证，仅显示未下发候选，接收年龄不证明采样年龄。 |
+| C07 控制权与失联 | 仿真子集 `PASS`，板端 `NOT_RUN` | 双窗口竞争、松开、指针取消、失焦、隐藏、断链、主线程卡顿、迟到命令、反馈冻结、重连和复位。另在隔离仿真中断开客户端，第 17 帧指令过期、20 帧进入 `STAND`、41 帧控制权过期并解除使能，无人查看后自动归档 766 帧。板端 CLI 与网页统一仲裁、硬急停和实机失联停步未验证。 |
+| C08 板端时序与带载 | `BLOCKED` | 缺 ZERO 3W、已核实的 C1、逐机标定及现场支撑。未执行两段各 10 分钟的实测和 3 轮整机动作。 |
+
+**本机复现记录**
+
+- 在 macOS 工作区运行 `make lint`、`make test` 和 `make console-test`。Python 测试 291 项通过，其中中控台 73 项。TypeScript 检查和 Vite 构建通过。Chromium、WebKit 各 12 项，共 24 项通过。
+- 四个页面共用[下拉组件](../web/src/Dropdown.tsx)。测试覆盖按舵机 ID 选轴、键盘确认和取消、触屏日志筛选、档案名补全、加载后弹层跟随和操控快捷键隔离。另在两种浏览器中用 6 种窗口尺寸检查 192 次菜单展开位置，均在可视范围内。触屏使用浏览器模拟。
+- 两套演示复算和 3 项仿真操控流程另在两个浏览器各重复 3 轮，共 24 项通过。
+- 干净副本使用 Python 3.12.12、MuJoCo 3.7.0、Node.js 22.22.3、npm 10.9.8。只带入已校验的公开模型，未带入逐机档案和运行记录。使用本机依赖缓存离线执行 `make setup` 和 `make console-build`，前端产物与工作区逐文件一致。
+- 将副本里的 `web/node_modules/` 和 `web/dist/` 移开，再运行 `make console ARGS="--port 0 --read-only"`。首次启动自动安装依赖并构建，返回 19 轴配置，拒绝启动仿真，`runs/` 和 `local/` 没有改动。
+- 在 `references/bench` 运行 `python3 -B -m unittest -v`，8 项通过。根目录 `./mb doctor` 显示 `devices_rw={}`、`motion_enabled=false`。
+- 两套演示用 `make demo`、`make simulate` 及 `make replay ARGS="<目录>/ticks.jsonl"` 复测。输出位于 `runs/console-validation-20261226-220948/{demo,simulate}/`。同目录 `sim-smoke/` 的 19 轴脉冲测试全部通过。总览与回放截图使用已有 `runs/free/` 中编号 `4122e35` 开头的记录。
+- 浏览器直接操作本地正式版生成 `runs/console/7506954fcbf6498abf2bd9a82ed40b1b/`。`ticks.jsonl` 与 `summary.json` 都记录 264 帧，调度漏周期 0。第 241 帧 `imu_stale`，242 帧 `imu_timeout`，254 帧手动复位。本次 `CAPTURED` 仅证明完成记录。
+- `make train-smoke`、`make export`、`make sim-accept ARGS="--short --workers 3"`、`python -m training zero-speed` 和完整 `make sim-accept` 均指定 `--out`，产物位于 `runs/training/console-validation-20261226-220948/`。中控台与训练共用动作判据，按分段测量复核通过结论。零速与完整验收复用 `runs/training/cad-guard/export-20261226T111101946109Z/policy`，模型摘要前缀 `37b3457d49c8`，未重新训练。完整验收按预期返回非零，见 `sim-accept-20261226T141000132694Z/{summary.json,cases.jsonl}`。
+
+运行目录仅留在本机，不随仓库提交。新环境可按[中控台使用说明](console.md#3-操作者从哪里开始)和[独立验收步骤](training.md)生成新证据。以上结果均不能证明实机具备行走能力。
 
 ## M1 机械复刻与台架
 
