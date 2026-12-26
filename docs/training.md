@@ -94,7 +94,36 @@ export PYTHONPATH="$PWD/src:$PWD"
 local/training/mjlab-venv/bin/python -m training.mjlab_task
 ```
 
-上面最后一行仅注册任务并打印模型摘要。可追加 `--cpu-smoke` 在 Warp CPU 上实际重置 1 个环境并检查 3 次动作、观测和奖励，首次运行需编译内核。具备 Linux CUDA 环境后先做一轮 4 环境短跑，复查任务 ID、动作次序与数值，再扩大规模。
+上面最后一行仅注册任务并打印模型摘要。追加 `--cpu-compare` 依次在 Warp CPU 运行原版 XL330 BAM 和派生任务，`--cpu-smoke` 则只跑派生任务。每个任务重置 1 个环境，检查 3 帧的动作、观测和奖励，首次编译内核可能需要数分钟。初次运行发现 Warp 默认容量会溢出，已将每个环境的接触和约束容量调至 256 和 1024。冒烟检查逐物理步核对峰值，超出即报错。
+
+以下命令用可选的 MjLab 和 RSL-RL 跑一轮 CPU PPO，不依赖上面的原生 PPO。请先确认 `PYTHONPATH` 为绝对路径，启动器将在本地日志目录中运行。
+
+```sh
+export OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+local/training/mjlab-venv/bin/python -m training.mjlab_task --cpu-compare
+local/training/mjlab-venv/bin/python -m training.mjlab_task --gpu-ids None \
+  --env.scene.num-envs 2 --agent.seed 7 --agent.max-iterations 1
+```
+
+本机对照中两个任务均得到 63 维观测、18 维动作，关节次序和上一帧动作回读一致，控制周期均为 20 ms。原版 XL330 BAM M6 物理步长 5 ms，接触峰值 20，约束峰值 99。原版的执行器通配符还匹配 4 个 site，MjLab 会提示，实际 BAM 绑定 19 个关节。派生任务列出 19 个关节名，物理步长 2 ms，接触峰值 90，约束峰值 289。两组逐步核对均无溢出。该对照只验证环境与接口。
+
+本机另跑了上述 1 轮 CPU PPO。Tyro 提示列表与声明类型不匹配，已核对保存的配置为 seed 7、2 环境、每环境 24 步、1 轮。日志共 48 步，均值奖励 0.29，`Episode_Termination/fell_over` 为 0.1250，未见 Warp 溢出。将下方时间替换为本次日志目录名即可导出。
+
+```sh
+R=runs/training/mjlab/logs/rsl_rl/microban_zero_hd1910_proxy/实际时间
+make export ARGS="--out runs/training/mjlab --checkpoint $R/model_0.npz --seed 7"
+```
+
+导出检查了 255 个固定输入和 175 个训练器输入（127 个零或单分量脉冲，48 个来自本次采样），PyTorch 对 ORT 最大绝对动作误差 2.98e-7。用独立的原生 MuJoCo 做短回放时，指定这次导出的目录，避免读到其他策略。
+
+```sh
+P=$(cat runs/training/mjlab/last-export.txt)
+make sim-accept ARGS="--short --policy $P --workers 2 --out runs/training/mjlab"
+```
+
+该单轮 MjLab 策略有 7 组倾倒，23 组完成短流程，命令按预期返回非零。完整动作矩阵使用的是另一份原生 CPU PPO 检查点。两份策略均不可用于实机。
+
+具备 Linux CUDA 环境后先做一轮 4 环境短跑，复查任务 ID、动作次序与数值，再扩大规模。
 
 ```sh
 local/training/mjlab-venv/bin/python -m training.mjlab_task --env.scene.num-envs 4 --agent.max-iterations 1

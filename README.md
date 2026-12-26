@@ -33,7 +33,7 @@ make simulate
 | 命令 | 观察结果 |
 |---|---|
 | `make test` | pytest 检查映射、错误注入、标定、驱动、物理与策略接口。测试只用假设备。 |
-| `make demo` | 50 Hz 虚拟时钟，12 秒共 600 帧，模拟总线乱序回包。输出 到 `runs/demo/` 下的 `report.html`、`ticks.jsonl` 和 `summary.json`。 |
+| `make demo` | 50 Hz 虚拟时钟，12 秒共 600 帧，模拟总线乱序回包。输出到 `runs/demo/` 下的 `report.html`、`ticks.jsonl` 和 `summary.json`。 |
 | `make sim-smoke` | 固定骨盆做 19 个小角度脉冲，另一次释放基座验证重力和双足接触。结果在 `runs/sim/summary.json`。 |
 | `make replay` | 重新计算所有帧，校验状态、原因、目标和编码。另在内存中改动第 175 帧，必须检出差异。 |
 | `make simulate` | 真实 CPU MuJoCo 自由基座、2 ms 步长，共 6,000 步。用仿真反馈执行相同故障脚本，输出 `runs/free/report.html`。 |

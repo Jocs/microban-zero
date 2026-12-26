@@ -16,7 +16,7 @@ from mb.sim import MODEL_NAME, scene
 
 from .ppo import save_actor
 from .task import identity
-from .upstream import BASE, ORIGINS, verify_tree
+from .upstream import BASE, ORIGINS, baseline, verify_tree
 
 ID = "Mjlab-Velocity-Microban-HD1910"
 UPSTREAM = "Mjlab-Velocity-Microban"
@@ -68,6 +68,8 @@ def environment(play):
     cfg.sim.mujoco.timestep = 0.002
     cfg.sim.mujoco.cone = "elliptic"
     cfg.sim.mujoco.integrator = "implicitfast"
+    cfg.sim.nconmax = 256
+    cfg.sim.njmax = 1024
     cfg.decimation = 10
     action = cfg.actions["joint_pos"]
     action.actuator_names = WALK
@@ -128,7 +130,9 @@ def register():
                     model.mlp[1], torch.nn.Tanh
                 ):
                     raise ValueError("Actor must have identity normalization and tanh hidden units")
-                samples = torch.cat((torch.zeros((1, 63)), torch.eye(63), -torch.eye(63)))
+                # The pinned RSL-RL clear() resets the cursor but retains this rollout.
+                rollout = self.alg.storage.observations["actor"].flatten(0, 1)[:256].cpu()
+                samples = torch.cat((torch.zeros((1, 63)), torch.eye(63), -torch.eye(63), rollout))
                 save_actor(Path(path).with_suffix(".npz"), model.mlp, samples, model(samples))
 
     register_mjlab_task(
@@ -142,20 +146,42 @@ def register():
     return report
 
 
-def cpu_smoke():
+def cpu_smoke(task):
     """Run the same registered environment through Warp on CPU, no updates."""
     import torch
     from mjlab.envs import ManagerBasedRlEnv
     from mjlab.tasks.registry import load_env_cfg
 
     torch.set_num_threads(1)
-    cfg = load_env_cfg(ID, play=True)
+    cfg = load_env_cfg(task, play=True)
+    # Upstream defaults can overflow Warp's contact buffers on this model.
+    cfg.sim.nconmax = 256
+    cfg.sim.njmax = 1024
     cfg.scene.num_envs = 1
     cfg.seed = 7
     env = ManagerBasedRlEnv(cfg=cfg, device="cpu")
     try:
+        # Check every physics substep. Warp can log overflow while returning finite rewards.
+        data = env.sim.wp_data
+        limits = dict(nefc=data.njmax, ncollision=data.naconmax, nacon=data.naconmax)
+        peaks = dict.fromkeys(limits, 0)
+        step = env.sim.step
+
+        def checked_step():
+            step()
+            for key, limit in limits.items():
+                peaks[key] = max(peaks[key], int(getattr(data, key).numpy().max()))
+                if peaks[key] > limit:
+                    raise RuntimeError(f"Warp overflow {key}: {peaks[key]} > {limit}")
+
+        env.sim.step = checked_step
         obs, _ = env.reset(seed=7)
-        if obs["actor"].shape != (1, 63) or env.action_manager.total_action_dim != 18:
+        joint_action = env.action_manager.get_term("joint_pos")
+        if (
+            obs["actor"].shape != (1, 63)
+            or env.action_manager.total_action_dim != 18
+            or tuple(joint_action.target_names) != WALK
+        ):
             raise RuntimeError("Actor layout mismatch")
         rewards = []
         for i in range(3):
@@ -164,6 +190,7 @@ def cpu_smoke():
             obs, reward, terminated, timeout, _ = env.step(action)
             if (
                 not torch.isfinite(obs["actor"]).all()
+                or not torch.equal(obs["actor"][:, 42:60], action)
                 or not torch.isfinite(reward).all()
                 or terminated.any()
                 or timeout.any()
@@ -173,10 +200,51 @@ def cpu_smoke():
         return {
             "actor_shape": list(obs["actor"].shape),
             "actions": env.action_manager.total_action_dim,
+            "action_names": joint_action.target_names,
+            "warp_peaks": peaks,
+            "warp_limits": limits,
+            "physics_s": env.physics_dt,
+            "control_s": env.step_dt,
             "rewards": rewards,
         }
     finally:
         env.close()
+
+
+def run_smoke(report):
+    run_id = "mjlab-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    path = Path("runs/training") / run_id / "summary.json"
+    path.parent.mkdir(parents=True)
+    report.update(
+        run_id=run_id,
+        evidence=str(path),
+        backend="Warp CPU",
+        seed=7,
+        version={
+            k: version(k)
+            for k in (
+                "mujoco",
+                "mjlab",
+                "torch",
+                "warp-lang",
+                "mujoco-warp",
+                "better-actuator-models",
+                "rsl-rl-lib",
+            )
+        },
+        scenario="one reset and three commands without PPO",
+        expected="finite 63 -> 18 and rewards",
+        status="FAIL",
+    )
+    try:
+        report["actual"] = cpu_smoke(report["task_id"])
+        report["status"] = "PASS"
+    except Exception as exc:
+        report["error"] = str(exc)
+        raise
+    finally:
+        path.write_text(json.dumps(report, allow_nan=False, indent=2) + "\n")
+        print(report["status"], path, flush=True)
 
 
 def main():
@@ -185,32 +253,10 @@ def main():
     os.environ.setdefault("MPL_IGNORE_SYSTEM_FONTS", "1")
     os.environ.setdefault("MPLCONFIGDIR", str(Path("local/training/matplotlib").resolve()))
     report = register()
-    if sys.argv[1:] == ["--cpu-smoke"]:
-        run_id = "mjlab-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-        path = Path("runs/training") / run_id / "summary.json"
-        path.parent.mkdir(parents=True)
-        report.update(
-            run_id=run_id,
-            evidence=str(path),
-            backend="Warp CPU",
-            seed=7,
-            version={
-                k: version(k) for k in ("mujoco", "mjlab", "torch", "warp-lang", "mujoco-warp")
-            },
-            scenario="one reset and three commands without PPO",
-            expected="finite 63 -> 18 and rewards",
-            timebase="2 ms physics, 20 ms control",
-            status="FAIL",
-        )
-        try:
-            report["actual"] = cpu_smoke()
-            report["status"] = "PASS"
-        except Exception as exc:
-            report["error"] = str(exc)
-            raise
-        finally:
-            path.write_text(json.dumps(report, allow_nan=False, indent=2) + "\n")
-            print(report["status"], path, flush=True)
+    if sys.argv[1:] in (["--cpu-smoke"], ["--cpu-compare"]):
+        if sys.argv[1] == "--cpu-compare":
+            run_smoke(dict(task_id=UPSTREAM, raw_baseline=baseline(), actuator="XL330 BAM M6"))
+        run_smoke(report)
     elif len(sys.argv) > 1:
         from mjlab.scripts.train import main as launch
 

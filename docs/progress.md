@@ -4,6 +4,12 @@
 
 `PASS` 只针对对应检查，`FAIL` 表示执行后未达标，`NOT_RUN` 表示未执行，`BLOCKED` 表示缺少必要输入或环境。证据路径相对于仓库根目录。`runs/` 不入库，按 [README](../README.md) 重新生成。CPU 工作流另存每次运行的诊断产物。
 
+## 复现记录
+
+[首轮 Ubuntu CPU 工作流](https://github.com/Jocs/microban-zero/actions/runs/51906947186)从空环境完成安装、静态检查、108 项测试、模拟、无头物理、两种回放、训练任务冒烟和 ONNX 测试导出。下载该次 `cpu-evidence` 后在 Mac 复算 Linux 的模拟和自由基座日志，两份均为 600 帧，最大目标误差均为 0 rad。逐帧跨平台对照，状态与 19 轴编码输出完全相同。另从公开远端克隆至新目录，按 README 完成安装，在 UV_OFFLINE 模式下复跑演示、物理检查和回放。联网后再次从该克隆获取必要资料，复核左踝、装机尺寸、原始模型和执行器参数。
+
+复核其他工作流产物时，先把解压后的 `demo/`、`free/` 目录放在 `local/ci/` 下，保留各自的 `summary.json`。分别执行 `./mb replay local/ci/demo/ticks.jsonl` 和 `./mb replay local/ci/free/ticks.jsonl`。模型和配置必须与产物版本一致。
+
 ## M0 · 可重复的离线演示
 
 | 验收项 | 状态 | 实测与证据 |
@@ -37,10 +43,13 @@
 | 上游无策略基线 | PASS | 原始 mjlab_microban 场景 19 轴、818.90954 g，CPU 步进 100 次。未使用原机权重。 |
 | 执行器候选 | PASS | 对照 MOZI 和飞特 M6 参数及控制律，运行合成摆臂输入。见 `runs/training/identify-*/summary.json`。真实辨识仍缺独立负载轨迹。 |
 | 原生速度任务 | PASS | `make train-smoke` 验证 3 次重置、36 帧观测与奖励。短流程 30 组 × 96 帧全部执行，不判定步态通过。 |
+| MjLab 注册和 CPU 冒烟 | PASS | 首次 Warp CPU 测试出现接触、约束缓冲区溢出，未采信。增大容量后通过 `--cpu-compare`。原 XL330 BAM 与 HD1910 proxy 分别重置、步进 3 帧，逐物理步检查，接触峰值分别 20、90，约束峰值 99、289，均在 256/1024 容量内。见 `runs/training/mjlab-20261226T061630545813Z/` 与 `mjlab-20261226T061644409766Z/` 下的 summary.json。 |
 | CPU PPO 短训练 | PASS | PyTorch 2.9.1，种子 7，2 环境 × 24 步 × 2 轮共 96 样本。仅验证优化器、保存和重现。见 `runs/training/train-*/metrics.jsonl`。 |
 | FP32 导出 | PASS | 255 组固定输入及 48 组训练观测。训练器和 ORT 最大绝对动作差约 2.24×10⁻⁸，低于 10⁻⁴。见 `runs/training/export-*/policy/verification.json`。 |
 | 独立零速实验 | PASS | 单独在自由基座预稳 25 帧，同一小样本策略零速推理 1,500 次，30 s 水平净位移 0.12445 mm、偏航 −0.12471°。只覆盖中立附近。见 `runs/training/zero-speed-*/summary.json`。 |
 | 完整动作矩阵 | **FAIL** | 30/30 组均执行完，动作通过 **0/30**。共 73,050 控制帧、730,500 物理步。起步加前进净 x 位移约 −0.127 至 +0.00057 mm，最大转角绝对值 <0.04°。未达到 1 m 和左右各 45°。见 `runs/training/sim-accept-20261226T052425179626Z/cases.jsonl`。 |
+| MjLab 单轮训练与导出 | PASS | 独立的 Warp CPU + RSL-RL 试验，种子 7，2 环境 × 24 步共 48 样本。导出对照共 430 组输入，PyTorch 与 ORT 最大绝对动作差 2.98×10⁻⁷。见 `runs/training/mjlab/export-20261226T061811501113Z/`。 |
+| MjLab 策略的短回放 | **FAIL** | 在原生 MuJoCo 跑 30 组短工况，23 组跑完 96 帧，7 组在第 64–79 个控制周期内倾倒，累计 2,693 帧。未用这份策略执行完整动作验收。见 `runs/training/mjlab/sim-accept-20261226T061852229574Z/cases.jsonl`。 |
 | 正式训练与实测参数 | BLOCKED | 没有 Linux NVIDIA 训练环境、实测模型或独立辨识数据。无可部署策略。[命令与限制](training.md) |
 
 完整矩阵中的 30 秒站立是控制器中立位保持，停车指标在未能起步的情况下不能证明动态停步。单独的零速实验才在站立阶段持续调用策略。矩阵使用首次导出的策略，之后为策略包增加了场景哈希。两次导出计算图 SHA-256 相同（`6caa26f38268…`），相同 1,500 组零速观测的输出逐项一致。校验和数值一致性不能代替动作验收。
