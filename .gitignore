@@ -20,3 +20,7 @@ __pycache__/
 !hardware/print/00_gauges_01.3mf
 *.kicad_pcb
 *.calibration.json
+/web/node_modules/
+/web/dist/
+/web/playwright-report/
+/web/test-results/

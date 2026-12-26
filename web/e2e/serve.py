@@ -1,0 +1,74 @@
+"""A fresh service for each browser test. No user runs, device access or calibration files."""
+
+import json
+import signal
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from mb.console.server import server
+from mb.demo import demo
+from mb.diagnostics import feetech
+from mb.joints import JOINTS
+from mb.records import metadata, save
+
+
+def fixture(root, mode):
+    if mode == "records":
+        for physics in (True, False):
+            demo(root / "runs" / ("free" if physics else "demo"), physics=physics)
+    elif mode in ("truncated", "readonly"):
+        folder = root / "runs/demo"
+        demo(folder)
+        if mode == "truncated":
+            tick = folder / "ticks.jsonl"
+            tick.write_text("".join(tick.read_text().splitlines(keepends=True)[:-1]))
+    elif mode == "shadow":
+        path = root / "runs/diagnostics/shadow.jsonl"
+        save(
+            path.with_suffix(".jsonl.summary.json"),
+            dict(
+                metadata("hardware-diagnostic", "shadow"), actual={"frames": 1}, result="CAPTURED"
+            ),
+        )
+        ids = [j.id for j in JOINTS]
+        tx = feetech.read_request(ids, feetech.FEEDBACK)
+        rx = bytearray()
+        for device in reversed(ids):
+            body = bytes([device, feetech.FEEDBACK[1] + 2, 0]) + bytes(feetech.FEEDBACK[1])
+            rx.extend(bytes([255, 255]) + body + bytes([~sum(body) & 255]))
+        raw = {"raw": dict(start_ns=100, tx=tx.hex(), rx=rx.hex(), valid=True)}
+        frame = dict(
+            mode="SHADOW",
+            motion_enabled=False,
+            start_ms=0,
+            frame=0,
+            q=[0] * 19,
+            dq=[0] * 19,
+            target_rad=[0.1] * 19,
+            target_ticks=[20] * 19,
+            age_source="receive",
+            work_ms=2,
+            imu=dict(seq=1, valid=True),
+            imu_age_ms=4,
+            imu_fresh=True,
+            infer_ms=0.75,
+            observation=[0] * 5 + [-1] + [0] * 57,
+        )
+        path.write_text(json.dumps(raw) + "\n" + json.dumps(frame) + "\n")
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    with TemporaryDirectory() as folder:
+        directory = Path(folder)
+        mode = sys.argv[1]
+        fixture(directory, mode)
+        with server(0, directory, read_only=mode == "readonly") as http:
+            print(f"http://127.0.0.1:{http.server_port}", flush=True)
+            try:
+                http.serve_forever()
+            except KeyboardInterrupt:
+                pass
+            finally:
+                http.app.live.close()

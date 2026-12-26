@@ -1,6 +1,6 @@
 PYTHON ?= .venv/bin/python
 export PYTHONPATH := $(CURDIR)/src:$(CURDIR)
-.PHONY: setup test lint demo simulate replay view sim-smoke train train-smoke export sim-accept ankle fit-review mount servo-check hat-step cad dynamics sweep
+.PHONY: setup test lint console-build console-test console-dev demo simulate replay view console sim-smoke train train-smoke export sim-accept ankle fit-review mount servo-check hat-step cad dynamics sweep
 
 setup:
 	uv sync --frozen --native-tls
@@ -13,8 +13,26 @@ test:
 	$(PYTHON) -m pytest -q
 
 lint:
-	.venv/bin/ruff check src tests training hardware
-	.venv/bin/ruff format --check src tests training hardware
+	.venv/bin/ruff check src tests training hardware web/e2e/serve.py
+	.venv/bin/ruff format --check src tests training hardware web/e2e/serve.py
+
+web/node_modules/.package-lock.json: web/package.json web/package-lock.json
+	npm ci --prefix web --ignore-scripts --no-audit --no-fund
+
+console-build: web/node_modules/.package-lock.json
+	npm run build --prefix web
+
+web/dist/index.html: $(shell find web/src web/public -type f) web/vite.config.js web/index.html web/tsconfig.json web/package.json web/package-lock.json
+	$(MAKE) console-build
+
+console: web/dist/index.html
+	./mb console $(ARGS)
+
+console-dev: web/node_modules/.package-lock.json
+	npm run dev --prefix web
+
+console-test: console-build
+	npm test --prefix web
 
 demo simulate replay view sim-smoke:
 	./mb $@ $(ARGS)
