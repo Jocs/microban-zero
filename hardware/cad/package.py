@@ -23,7 +23,8 @@ def bundle(root):
     with zipfile.ZipFile(root / "trial.zip", "w", zipfile.ZIP_DEFLATED) as archive:
         for filename in outputs:
             archive.write(root / filename, str(filename))
-        archive.write(HERE / "NOTICE.md", "README.md")
+        notice = (HERE / "NOTICE.md").read_text().replace("](../../docs/", "](docs/")
+        archive.writestr("README.md", notice)
         archive.write(REPO / "LICENSES/CC-BY-NC-SA-4.0.txt", "CC-BY-NC-SA-4.0.txt")
         for name in ("legs", "upper", "torso"):
             filename = f"docs/cad-{name}.md"

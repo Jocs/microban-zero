@@ -2,7 +2,7 @@
 
 用 Mac 或 Linux CPU 查看 19 轴双足机器人，逐轴检查、运行 [MuJoCo](https://mujoco.org/) 物理仿真，并在 IMU 冻结时复查控制器的每一次输出。基于 [Rhoban Microban](https://github.com/Rhoban/microban) 的独立改型，目标硬件为 Radxa ZERO 3W 1 GB、[Pollen RPI Robot HAT C1](docs/hat.md)（BMI088）和 19 颗飞特 HD-1910-C001。
 
-**目前可复现 M0 离线验收。** 三维外观沿用原版，改型模型标记为 `proxy`，演示策略标记为 `MOCK`。没有可用的行走策略，没有实机运动入口。[进度与证据](docs/progress.md) · [设计与上游版本](docs/upstream.md) · [项目目标](MVP.md)
+**目前可复现 M0 离线验收，并可查看[改型装配与打印件](hardware/print/README.md)。** MuJoCo 仍沿用原版外观，动力学改型标记为 `proxy`，演示策略标记为 `MOCK`。没有可用的行走策略，没有实机运动入口。[进度与证据](docs/progress.md) · [设计与上游版本](docs/upstream.md) · [项目目标](MVP.md)
 
 ## 在 Mac 和 Linux 上运行
 
@@ -66,6 +66,20 @@ make simulate
 第一条在失效帧暂停，按句点进入锁定。第 400 帧沿用上次目标，禁止新目标。第 401 帧连续两轮失效，锁定并在仿真中禁用执行器。第 405 帧 IMU 恢复，仍然锁定。无支撑时机器人会倒下。仿真禁用不等于实机急停，实机必须独立验证动力切断和看门狗。
 
 `WALK` 表示已接受速度请求。MOCK 仅给出可识别的小幅关节响应。图形界面跟随物理步进，主机繁忙时播放可能变慢。虚拟时间和 Mac 工作耗时都不能作为板端性能依据。
+
+## 3D 打印与装配
+
+[试印包下载](https://github.com/Jocs/microban-zero/raw/main/hardware/print/microban-zero-trial.zip) · [只打印首盘量规](hardware/print/00_gauges_01.3mf) · [分件、装配与改尺寸](hardware/print/README.md) · [参数化源文件](hardware/cad)
+
+解压后打开 `index.html` 即可旋转和分解检查。整机共 **42 个打印结构件，另有 3 个量规**，提供单件 STEP、STL 和分盘 3MF。模型保留原版关节轴线，重画了 HD-1910-C001 的双盘支撑、ZERO 3W 与 Pollen C1 夹座。先核孔，再试印单侧踝。
+
+```sh
+make cad ARGS=--gauges
+make cad ARGS=--fetch
+open runs/cad/index.html
+```
+
+**仅供断电试装。** 原仿真限位的 8 个髋、膝端点有碰撞，在查看器中选择带 × 的姿态即可定位。装配 CAD 未经实物、强度或步态验证，尚未替换 `make view` 中的 MuJoCo 代理模型。
 
 ## 采购与试装前先核对三项
 

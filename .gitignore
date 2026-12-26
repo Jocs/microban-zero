@@ -16,5 +16,6 @@ __pycache__/
 *.stp
 *.step
 *.3mf
+!hardware/print/00_gauges_01.3mf
 *.kicad_pcb
 *.calibration.json
