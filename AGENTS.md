@@ -8,7 +8,7 @@ For the first software milestone (M0), follow the layout proposed in `MVP.md` §
 
 ## Mechanical Design
 
-**原版优先、最小改动、必要兼容。** Start from the original Rhoban Microban STEP assembly mapped in `hardware/cad/original.py`. Reuse unchanged parts as-is. Preserve the exterior, proportions, and all 19 joint axes. Limit edits to local, parametric changes required to fit the HD-1910-C001, Radxa ZERO 3W, and Pollen C1. Document the specific fit or clearance issue behind each change and verify it with `make cad ARGS=--fetch`.
+**Preserve the original design. Make the smallest changes needed for hardware compatibility.** Start from the original Rhoban Microban STEP assembly mapped in `hardware/cad/original.py`. Reuse unchanged parts as-is. Preserve the exterior, proportions, and all 19 joint axes. Limit edits to local, parametric changes required to fit the HD-1910-C001, Radxa ZERO 3W, and Pollen C1. Document the specific fit or clearance issue behind each change and verify it with `make cad ARGS=--fetch`.
 
 ## Local Development Commands
 
