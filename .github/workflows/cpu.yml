@@ -28,6 +28,7 @@ jobs:
       - run: make servo-check ARGS=--fetch
       - run: make fit-review ARGS=--fetch
       - run: make hat-step ARGS=--fetch
+      - run: make cad ARGS=--fetch
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

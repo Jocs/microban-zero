@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Microban Zero · 装配台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f5;color:#183146;font:14px/1.6 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+main{display:grid;grid-template-columns:1fr 355px;min-height:100vh}
+section{position:relative;background:radial-gradient(ellipse,#fff,#edf3f6 74%,#e1eaf0)}
+canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}
+header,footer{position:absolute;left:4%;pointer-events:none}
+header{top:3%}footer{bottom:3%;font-size:12px;color:#466070}
+h1{font-size:23px;line-height:1.2;margin:0 0 5px;letter-spacing:-.7px}
+aside{padding:24px;background:white;border-left:1px solid #dfe8ed}
+b{font-size:12px;letter-spacing:.8px;color:#a13e14}
+h2{font-size:15px;margin:21px 0 6px}h2:first-child{margin-top:0}
+nav{display:flex;gap:5px;margin:10px 0}
+button,select{font:inherit;border-radius:6px;padding:8px 11px;color:inherit;cursor:pointer}
+button{background:#e8eff3;border:0;flex:1}button:hover{background:#d1e5eb}
+select{border:1px solid #c8d5dc;width:100%;background:white}
+label{margin-right:12px}input{accent-color:#007e7c;vertical-align:middle}
+input[type=range]{width:100%;margin:10px 0}
+p{color:#51697a;font-size:13px}small{display:block;color:#526c7b;margin:8px 0}
+#result{margin-top:8px;background:#e4f5f2;padding:10px;color:#006956;border-radius:6px;overflow-wrap:anywhere}
+#result.hit{color:#a32816;background:#ffefea}
+a{color:#006e73;text-decoration:underline;text-underline-offset:3px;margin-right:14px}
+#detail{min-height:40px;overflow-wrap:anywhere}
+@media(max-width:780px){main{display:block}section{height:63vh;min-height:390px}aside{border:none}h1{font-size:19px}header{top:12px}footer{bottom:5px}}
+</style>
+<main><section>
+<canvas aria-label="可旋转、缩放的机械装配"></canvas>
+<header><h1>Microban Zero</h1><b>试装版　/　禁止投产</b></header>
+<footer>拖动旋转　滚轮缩放　·　单位 mm</footer></section>
+<aside>
+<h2>装配视角</h2>
+<nav><button id="home">复位</button><button id="front">正面</button><button id="rear">背面</button><button id="side">侧面</button></nav>
+<label><input id="refs" type="checkbox" checked> 显示硬件</label>
+<label><input id="alone" type="checkbox"> 隔离选件</label>
+<h2>零件检查</h2><select id="part" aria-label="选择零件"></select>
+<small id="detail"></small>
+<label>分解间距 <output id="space">0</output> mm</label>
+<input type="range" id="explode" min="0" max="65" value="0">
+<h2>关节姿态</h2><select id="pose" aria-label="选择姿态"></select>
+<div id="result"></div>
+<p>红色标出发生体积重叠的组合。检查采用装配位置，分解视图只辅助辨认。离散姿态无法证明连续行程、走线或承力安全。</p>
+<a href="assembly.step">装配 STEP</a><a href="BOM.md">清单</a><a href="inspection.json">检查记录</a>
+<p>Rhoban Microban · Marc Duclusaud © 2026<br>microban-zero 改型 · CC BY-NC-SA 4.0</p>
+</aside></main>
+<script>
+"use strict";
+const parts=__PARTS__,poses=__POSES__;
+const $=id=>document.getElementById(id);
+const canvas=document.querySelector("canvas"),gl=canvas.getContext("webgl2",{antialias:true,alpha:true});
+if(!gl){$("result").textContent="请启用 WebGL 2，或在 CAD 软件中打开 assembly.step";throw Error("WebGL 2 unavailable")}
+const program=gl.createProgram();
+function shader(type,src){
+ const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+ gl.attachShader(program,s);
+}
+shader(gl.VERTEX_SHADER,`#version 300 es
+layout(location=0) in vec3 xyz;
+uniform vec3 zoom,origin,offset;
+uniform vec2 orbit;
+uniform mat4 model;
+out vec3 point;
+uniform vec3 mid;
+out vec3 radial;
+void main(){
+ vec3 p=(model*vec4(xyz,1.)).xyz-origin+offset;
+ float c=cos(orbit.x),s=sin(orbit.x),t=cos(orbit.y),u=sin(orbit.y);
+ float depth=p.x*c+p.y*s;
+ point=vec3(p.x*s-p.y*c,p.z*t-depth*u,depth*t+p.z*u);
+ vec3 v=mat3(model)*(xyz-mid);
+ float d=v.x*c+v.y*s;
+ radial=vec3(v.x*s-v.y*c,v.z*t-d*u,d*t+v.z*u);
+ gl_Position=vec4(point*zoom,1.);
+}`);
+shader(gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float;
+in vec3 point;
+uniform vec3 base;
+in vec3 radial;
+uniform bool shell;
+out vec4 frag;
+void main(){
+ vec3 n=normalize(cross(dFdx(point),dFdy(point)));
+ float key=max(0.,dot(n,normalize(vec3(-.6,.85,.56))));
+ float fill=max(0.,dot(n,normalize(vec3(.7,.35,.3))));
+ float shine=pow(max(0.,dot(n,normalize(vec3(-.3,.45,1.)))),22.);
+ float interior=(shell && dot(n,radial)<0.) ? .24 : 1.;
+ frag=vec4(interior*base*(.47+.57*key+.22*fill)+.10*shine,1.);
+}`);
+gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
+const loc=n=>gl.getUniformLocation(program,n);
+const decode=(s,t)=>new t(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
+const printed=parts.filter(p=>p.printable).length;
+$("part").add(new Option("全部装配　·　"+printed+" 件打印结构",""));
+for(const item of parts){
+ const xyz=decode(item.xyz,Float32Array),faces=decode(item.faces,Uint32Array);
+ item.vao=gl.createVertexArray();gl.bindVertexArray(item.vao);
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,xyz,gl.STATIC_DRAW);
+ gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);gl.enableVertexAttribArray(0);
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,faces,gl.STATIC_DRAW);
+ item.count=faces.length;
+ const lo=[Infinity,Infinity,Infinity],hi=lo.map(x=>-x);
+ xyz.forEach((v,i)=>{const j=i%3;lo[j]=Math.min(lo[j],v);hi[j]=Math.max(hi[j],v)});
+ item.mid=lo.map((v,i)=>(v+hi[i])/2);item.size=hi.map((v,i)=>v-lo[i]);
+ const dir=item.mid.map((v,i)=>v/[38,48,145][i]);
+ item.shift=dir.map(v=>v/Math.max(.2,Math.hypot(...dir)));
+}
+for(const item of parts.slice().sort((a,b)=>b.printable-a.printable||a.name.localeCompare(b.name))){
+ $("part").add(new Option((item.printable?"":"· ")+item.name,item.name));
+}
+const labels={neutral:"零位",squat:"浅蹲",compound:"联合偏转",ankles_20_20:"双踝 +20° / +20°","ankles_-20_-20":"双踝 −20° / −20°"};
+poses.forEach((p,i)=>$("pose").add(new Option((p.hits.length?"×　":"")+ (labels[p.label]||p.label), i)));
+let yaw=-.49, tilt=.19, scale=1;
+function draw(){
+ const pose=poses[+$("pose").value],select=parts.find(p=>p.name===$("part").value);
+ const isolate=select&&$("alone").checked, spread=+$("explode").value;
+ const width=canvas.width,height=canvas.height;
+ const span=isolate?Math.max(...select.size)*1.55:391+2*spread;
+ const px=scale*Math.min(height/span,width/(isolate?span:252+2*spread));
+ gl.viewport(0,0,width,height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ gl.uniform2f(loc("orbit"),yaw,tilt);gl.uniform3f(loc("zoom"),2*px/width,2*px/height,-1/650);
+ let center=[-7,0,-4];
+ if(isolate){const m=pose.matrices[select.group];center=[0,1,2].map(j=>m[12+j]+select.mid.reduce((s,v,i)=>s+v*m[4*i+j],0))}
+ gl.uniform3fv(loc("origin"),center);
+ for(const p of parts){
+  if(p!==select&&(isolate||(!p.printable&&!$("refs").checked)))continue;
+  const hit=pose.hits.some(([a,b])=>a===p.name||b===p.name);
+  const col=hit?[224,55,34]:p===select?[236,152,28]:p.color;
+  gl.uniform3fv(loc("base"),col.map(v=>v/255));
+  gl.uniformMatrix4fv(loc("model"),false,pose.matrices[p.group]);
+  gl.uniform3fv(loc("mid"),p.mid);
+  gl.uniform1i(loc("shell"),p.name==="head_shell");
+  gl.uniform3fv(loc("offset"),p.shift.map(v=>isolate?0:v*spread));
+  gl.bindVertexArray(p.vao);gl.drawElements(gl.TRIANGLES,p.count,gl.UNSIGNED_INT,0);
+ }
+ $("space").value=spread;
+ $("detail").textContent=select?select.note+"　·　"+select.size.map(v=>v.toFixed(1)).join(" × ")+" mm":"19 轴 HD-1910-C001　·　ZERO 3W + Pollen C1";
+ $("result").className=pose.hits.length?"hit":"";
+ $("result").textContent=pose.hits.length?pose.hits.length+" 组重叠　"+pose.hits.map(([a,b,v])=>a+" / "+b+" ("+v.toFixed(2)+" mm³)").join("　"):"此采样姿态未检出超过阈值的实体重叠";
+}
+for(const id of ["part","refs","explode","alone","pose"])$(id).oninput=draw;
+for(const [id,value] of [["front",0],["side",-Math.PI/2],["rear",Math.PI]])$(id).onclick=()=>{yaw=value;tilt=0;scale=1;draw()};
+$("home").onclick=()=>{yaw=-.49;tilt=.19;scale=1;$("part").value="";$("pose").value="0";$("alone").checked=false;$("refs").checked=true;$("explode").value=0;draw()};
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){yaw-=.01*e.movementX;tilt=Math.max(-1.55,Math.min(1.55,tilt+.01*e.movementY));draw()}};
+canvas.onwheel=e=>{e.preventDefault();scale=Math.min(5,Math.max(.35,scale*Math.exp(-e.deltaY*.001)));draw()};
+new ResizeObserver(()=>{const d=Math.min(2,devicePixelRatio);canvas.width=canvas.clientWidth*d;canvas.height=canvas.clientHeight*d;draw()}).observe(canvas);
+</script></html>
