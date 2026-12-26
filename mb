@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+if [ ! -x .venv/bin/python ]; then
+    echo "请先执行 make setup" >&2
+    exit 1
+fi
+export PYTHONPATH="$PWD/src:$PWD"
+exec .venv/bin/python -m mb "$@"

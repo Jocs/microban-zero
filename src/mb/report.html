@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Microban Zero · 离线控制记录</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f3;color:#102c39;font:15px/1.6 system-ui,sans-serif}
+main{max-width:1150px;margin:auto;padding:26px 4%}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #bccace;padding-bottom:15px}strong{letter-spacing:.12em}b,code,output{font-family:ui-monospace,monospace}
+h1{margin:25px 0 2px;font-size:clamp(24px,4vw,38px);letter-spacing:-.04em}p{margin:4px 0 14px;color:#536974}
+em{font:600 13px monospace;color:#00675b;background:#d1eee3;padding:5px 11px;border-radius:4px}
+section,nav{background:white;border-radius:12px;padding:20px;margin-top:16px;border:1px solid #d9e2e4}
+nav{padding:8px;gap:4px}button,select{font:inherit;background:#f2f6f6;border:1px solid transparent;border-radius:7px;color:inherit;cursor:pointer;padding:6px 11px}
+button:hover,select:hover{border-color:#008375}nav button{flex:auto;text-align:left}nav b{font-size:24px;display:block}
+select{font-family:monospace}#modes{justify-content:flex-start;gap:6px}#modes b{margin-right:7px}#modes button{font-size:13px;padding:5px 8px}output{font-size:17px;font-weight:bold}.alarm{color:#bb4e16}
+svg{display:block;width:100%;touch-action:pan-y;cursor:crosshair}text{font:12px monospace;fill:#526a75}
+input{width:100%;accent-color:#00796d}.muted,footer{font-size:13px;color:#536974}footer{padding:16px 0;overflow-wrap:anywhere}
+.legend{font-weight:600;color:#01776d}.legend span{color:#c25a1a}h3{margin:0}
+@media(max-width:600px){section{padding:12px}nav button{width:43%}nav b{font-size:19px}svg{min-height:140px}text{font-size:22px}}
+</style>
+<main>
+<header><strong>MICROBAN / ZERO</strong><code id="backend">MOCK　·　50 Hz　/　12 s</code><em id="status"></em></header>
+<h1>惯性传感器冻结测试</h1>
+<p id="intro">模拟总线与模拟 IMU，使用虚拟时钟。前进请求仅检查策略通路，未验证行走。点击事件或拖动时间轴查看采样。</p>
+<nav id="events"></nav>
+<section>
+<div class="row"><select id="axis" aria-label="关节"></select><span class="legend">━ 反馈　<span>┄ 目标</span>　/ rad</span><code id="value"></code></div>
+<div id="angles"></div>
+<div class="row"><h3>躯干重力投影</h3><span class="legend">━ X　<span>┄ Y</span>　Z 见读数</span><code id="grav"></code></div>
+<div id="gravity"></div>
+<input id="frame" type="range" aria-label="帧号" min="0" max="599" value="400">
+<div class="row"><output id="clock"></output><output id="state"></output><output id="alert" class="alarm"></output></div>
+<div class="row muted" id="detail"></div>
+</section>
+<section><h3>状态切换</h3><div class="row" id="modes"></div><p class="muted" id="timing"></p>
+<details><summary>时序明细与超时帧</summary>
+<div class="row"><span class="legend">━ IMU 样本年龄　<span>┄ 工作耗时</span>　/ ms</span></div>
+<div id="latency"></div><p id="timeouts" class="muted"></p></details></section>
+<footer id="run"></footer>
+</main>
+<script type="application/json" id="records">__DATA__</script>
+<script>
+const el=id=>document.getElementById(id),{summary:s,data:d,names,ids}=JSON.parse(el('records').textContent);
+if(s.backend==="MuJoCo CPU"){
+ el('backend').textContent="MuJoCo · proxy / MOCK　·　50 Hz";
+ el('intro').textContent="自由基座物理仿真，策略为 MOCK。第 401 帧禁用执行器，其后机身可能倒地。通过条件仅为故障保护。点击事件或拖动时间轴检查记录。";
+}
+el('status').textContent=s.result+' · 预期故障';el('run').textContent='Run '+s.run_id+'　·　'+s.timebase+'　·　配置 '+s.joint_sha256.slice(0,12);
+names.forEach((n,i)=>el('axis').add(new Option('ID '+ids[i]+'  '+n,i)));
+el('axis').value=6;
+function jump(f){el('frame').value=f; update()}
+function button(id,f,label){let b=document.createElement('button');b.innerHTML='<b>#'+f+'</b>'+label;b.onclick=()=>jump(f);el(id).append(b)}
+button('events',175,'浅蹲最低点');button('events',s.actual.detection,'冻结 · 抑制目标');button('events',s.actual.lock,'锁定故障');button('events',s.actual.recovery,'恢复供数 · 保持禁用');
+s.transitions.forEach(([f,m])=>button('modes',f,m));
+el('timeouts').textContent='工作 ≥20 ms 的帧号　'+(s.overrun_frames.join('、')||'无');
+el('timing').textContent='单轮工作 P99　'+s.work_p99_ms.toFixed(3)+' ms　 ·　≥ 20 ms 共 '+s.overrun_frames.length+' 帧　 ·　虚拟时钟，非板端实时性能';
+const x=i=>60+900*i/599;
+function plot(id,lines,h){
+ const all=lines.flat().filter(v=>v!=null),lo=Math.min(-.01,...all),hi=Math.max(.01,...all),y=v=>15+(hi-v)*(h-48)/(hi-lo);
+ let svg='<svg viewBox="0 0 980 '+h+'"><rect x="'+x(s.actual.lock)+'" y="9" width="'+(960-x(s.actual.lock))+'" height="'+(h-36)+'" fill="#fff2e9"/>';
+ for(let v of [lo,(lo+hi)/2,hi])svg+='<path stroke="#dce6e7" d="M60 '+y(v)+' H960"/><text x="0" y="'+(y(v)+4)+'">'+v.toFixed(3)+'</text>';
+ for(let i=0;i<=12;i+=2)svg+='<text x="'+(x(i*50)-6)+'" y="'+(h-8)+'">'+i+'s</text>';
+ lines.forEach((line,j)=>{let draw=false,path='';line.forEach((v,i)=>{if(v==null){draw=false;return}path+=(draw?'L':'M')+x(i).toFixed(2)+' '+y(v).toFixed(2);draw=true});
+ svg+='<path fill="none" stroke="'+(j?'#ce5515':'#00796e')+'" stroke-width="'+(j?2:3)+'" stroke-dasharray="'+(j?'6 5':'none')+'" d="'+path+'"/>'});
+ el(id).innerHTML=svg+'<path class="cursor" stroke="#113244" stroke-width="2" d="M0 5 V'+(h-25)+'"/></svg>';
+ const g=el(id).firstChild;
+ function seek(e){const px=new DOMPoint(e.clientX,e.clientY).matrixTransform(g.getScreenCTM().inverse());jump(Math.round((px.x-60)*599/900))}
+ g.onpointerdown=seek;g.onpointermove=e=>{if(e.buttons)seek(e)};
+}
+function update(){
+ const i=+el('axis').value,f=+el('frame').value,r=d[f];
+ document.querySelectorAll('.cursor').forEach(c=>c.setAttribute('transform','translate('+x(f)+' 0)'));
+ el('clock').textContent='#'+f+' / 599　'+(f*.02).toFixed(2)+' s';
+ el('state').textContent=r.state;el('alert').textContent=r.reason||'';
+ el('value').textContent=r.q[i].toFixed(4)+' / '+(r.target?r.target[i].toFixed(4):'无新目标');
+ el('grav').textContent=r.gravity.map(v=>v.toFixed(3)).join('　');
+ el('detail').textContent='IMU 样本年龄 '+r.age+' ms　 ·　单轮工作 '+r.work.toFixed(3)+' ms　 ·　'+(r.target?'已提交模拟目标':'未发送');
+}
+function redraw(){const i=+el('axis').value;plot('angles',[d.map(r=>r.q[i]),d.map(r=>r.target?.[i])],218);update()}
+el('axis').onchange=redraw;el('frame').oninput=update;
+plot('latency',[d.map(r=>r.age),d.map(r=>r.work)],160);plot('gravity',[d.map(r=>r.gravity[0]),d.map(r=>r.gravity[1])],140);redraw();
+</script></html>

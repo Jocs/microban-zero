@@ -1,0 +1,29 @@
+PYTHON ?= .venv/bin/python
+export PYTHONPATH := $(CURDIR)/src:$(CURDIR)
+.PHONY: setup test lint demo simulate replay view sim-smoke train train-smoke export sim-accept ankle fit-review
+
+setup:
+	uv sync --frozen --native-tls
+	$(PYTHON) -m mb.assets
+	$(PYTHON) -c 'import sys,mujoco,numpy,onnxruntime; print(sys.version, "MuJoCo",mujoco.__version__, "NumPy",numpy.__version__,"ORT",onnxruntime.__version__)'
+	@printf '%s\n' '#!/bin/sh' 'exec "$(CURDIR)/mb" "$$@"' > .venv/bin/mb
+	@chmod +x .venv/bin/mb
+
+test:
+	$(PYTHON) -m pytest -q
+
+lint:
+	.venv/bin/ruff check src tests training hardware
+	.venv/bin/ruff format --check src tests training hardware
+
+demo simulate replay view sim-smoke:
+	./mb $@ $(ARGS)
+
+train train-smoke export sim-accept:
+	$(PYTHON) -m training $@ $(ARGS)
+
+ankle:
+	uv run --script hardware/ankle.py $(ARGS)
+
+fit-review:
+	$(PYTHON) -m hardware.fit_review $(ARGS)

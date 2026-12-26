@@ -1,0 +1,29 @@
+name: CPU verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.9.13"
+      - run: make setup
+      - run: make lint
+      - run: make test
+      - run: make demo
+      - run: make sim-smoke
+      - run: make replay
+      - run: make simulate
+      - run: ./mb replay runs/free/ticks.jsonl
+      - run: make train-smoke
+      - run: make export
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpu-evidence
+          path: runs/
+          if-no-files-found: ignore

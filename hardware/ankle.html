@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Microban Zero · 左踝试装检查</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0; font:15px/1.55 system-ui,sans-serif; color:#182940; background:#edf2f6}
+main {display:grid; grid-template-columns:1fr 340px; min-height:100vh}
+section {position:relative; min-height:60vh; background:radial-gradient(ellipse,#fff,#e0e8f1)}
+canvas {width:100%; height:100%; position:absolute; cursor:grab; touch-action:none}
+canvas:active {cursor:grabbing}
+header, footer {position:absolute; left:5%; pointer-events:none}
+header {top:4%} footer {bottom:4%; color:#475972}
+aside {background:white; padding:1.8rem}
+h1 {font-size:25px; margin:4px 0}
+h2 {font-size:16px; margin:1.7em 0 .6em}
+strong {font-weight:600; font-size:13px; color:#b74322}
+button, label {cursor:pointer}
+button {border:0; padding:9px 15px; color:white; background:#244769; border-radius:5px}
+label {display:block; margin-bottom:6px}
+input {accent-color:#106b94}
+input[type=range] {width:100%}
+output {float:right; font-variant-numeric:tabular-nums}
+p {font-size:14px; color:#586d80}
+hr {border:0; border-top:1px solid #d5e0e9; margin:20px 0}
+#pairs {font-size:14px}
+#pairs div {display:flex; justify-content:space-between; padding:6px 0}
+#pairs .hit {color:#b32313}
+input:focus-visible, button:focus-visible {outline:3px solid #ffb127}
+@media(max-width:780px){main{grid-template-columns:1fr} section{min-height:63vh} aside{padding:20px}}
+</style>
+<main>
+<section>
+<canvas aria-label="左踝参数化三维模型"></canvas>
+<header><strong>PROXY　试装草模 · 禁止投产</strong><h1>Microban Zero　左踝</h1></header>
+<footer>拖动旋转 · 滚轮缩放 · 黄色为线缆占位</footer>
+</section>
+<aside>
+<button id="reset">复位视角与姿态</button>
+<h2>双轴联动</h2>
+<label>俯仰 · +Y<output id="pv"></output><input type="range" id="pitch" min="-20" max="20" step="5" value="0"></label>
+<label>侧倾 · +X<output id="rv"></output><input type="range" id="roll" min="-20" max="20" step="5" value="0"></label>
+<h2>显示组件</h2>
+<label><input type="checkbox" id="tibia" checked> 小腿与俯仰叉板</label>
+<label><input type="checkbox" id="carrier" checked> 双机桥与舵机壳体</label>
+<label><input type="checkbox" id="foot" checked> 脚底与侧倾叉板</label>
+<label><input type="checkbox" id="plates" checked> 显示叉板与紧固件</label>
+<hr>
+<strong id="summary"></strong>
+<div id="pairs"></div>
+<p>间隙计算上限为 1 mm。隐藏零件只影响视图，结果保留全部组件。仅检查三个刚体组之间的离散姿态，未含公差、柔性线束、预紧与承载。</p>
+<p id="dims"></p>
+<p>各项尺寸待实测，详见 docs/hardware.md。</p>
+</aside>
+</main>
+<script>
+"use strict";
+const parts = __PARTS__, report = __REPORT__;
+const $ = id => document.getElementById(id);
+const canvas = document.querySelector('canvas');
+const gl = canvas.getContext('webgl', {antialias:true, alpha:true});
+if (!gl) {
+  document.querySelector('footer').textContent = 'WebGL 不可用，请启用硬件加速后重试。';
+  throw Error('WebGL unavailable');
+}
+const program = gl.createProgram();
+function shader(kind, source) {
+  const s=gl.createShader(kind); gl.shaderSource(s,source); gl.compileShader(s);
+  if (!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+  gl.attachShader(program,s);
+}
+shader(gl.VERTEX_SHADER, `
+attribute vec3 pos, normal;
+uniform vec3 tint, zoom;
+uniform vec4 angle;
+varying vec3 lit;
+mat3 rx(float a) {float c=cos(a),s=sin(a);return mat3(1,0,0, 0,c,s, 0,-s,c);}
+mat3 ry(float a) {float c=cos(a),s=sin(a);return mat3(c,0,-s, 0,1,0, s,0,c);}
+mat3 rz(float a) {float c=cos(a),s=sin(a);return mat3(c,s,0, -s,c,0, 0,0,1);}
+void main() {
+  mat3 view=rx(angle.w)*rz(angle.z), joint=ry(angle.x)*rx(angle.y);
+  vec3 n=view*joint*normal;
+  float light=max(0.,dot(n,normalize(vec3(-.4,.7,.6))));
+  lit=tint*(.56+.56*light)+vec3(.09)*pow(max(0.,n.z),12.);
+  vec3 p=view*(joint*pos-vec3(0,0,6));
+  gl_Position=vec4(p*zoom,1.);
+}`);
+shader(gl.FRAGMENT_SHADER, `precision mediump float; varying vec3 lit;
+void main(){gl_FragColor=vec4(lit,1.);}`);
+gl.linkProgram(program);
+if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program); gl.enable(gl.DEPTH_TEST);
+const loc = name=>gl.getUniformLocation(program,name);
+const pos=gl.getAttribLocation(program,'pos'), norm=gl.getAttribLocation(program,'normal');
+gl.enableVertexAttribArray(pos); gl.enableVertexAttribArray(norm);
+for (const obj of Object.values(parts)) {
+  const data=[];
+  for (const tri of obj.triangles) {
+    const [a,b,c]=tri.map(i=>obj.xyz[i]);
+    const u=b.map((x,i)=>x-a[i]), v=c.map((x,i)=>x-a[i]);
+    const n=u.map((_,i)=>u[(i+1)%3]*v[(i+2)%3]-v[(i+1)%3]*u[(i+2)%3]);
+    const length=Math.hypot(...n)||1;
+    for (const t of [a,b,c]) data.push(...t,...n.map(x=>x/length));
+  }
+  obj.buf=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,obj.buf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+  obj.tint=obj.color.match(/[a-f\d]{2}/ig).map(s=>parseInt(s,16)/255);
+}
+const d=report.dimensions;
+$('dims').textContent=`叉板厚 ${d.plate} mm · 盘面距 ${d.face_span} mm · 孔分度圆 Ø${d.pcd} mm · 轴至足底 ${d.sole_depth} mm`;
+$('summary').textContent=`联动扫描　${report.collision_count} / ${report.samples.length} 个姿态发生重叠`;
+const names={tibia:'小腿',carrier:'双机桥',foot:'脚底'};
+let yaw, tilt, scale;
+function draw() {
+  const p=+$('pitch').value, r=+$('roll').value, rad=Math.PI/180;
+  $('pv').value=p+'°'; $('rv').value=r+'°';
+  const {width:w,height:h}=canvas, px=Math.min(w,h)*scale/150;
+  gl.viewport(0,0,w,h);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.uniform3f(loc('zoom'),2*px/w,2*px/h,-.007);
+  for (const [key,obj] of Object.entries(parts)) {
+    if (!$(obj.group).checked || (!$('plates').checked && /叉板|紧固件/.test(key))) continue;
+    gl.bindBuffer(gl.ARRAY_BUFFER,obj.buf);
+    gl.vertexAttribPointer(pos,3,gl.FLOAT,false,24,0);
+    gl.vertexAttribPointer(norm,3,gl.FLOAT,false,24,12);
+    gl.uniform4f(loc('angle'),obj.group==='tibia'?0:p*rad,obj.group==='foot'?r*rad:0,yaw,tilt);
+    gl.uniform3fv(loc('tint'),obj.tint);
+    gl.drawArrays(gl.TRIANGLES,0,obj.triangles.length*3);
+  }
+  const row=report.samples.find(o=>o.pitch===p && o.roll===r);
+  $('pairs').innerHTML=Object.entries(row.pairs).map(([k,[g,v]])=>{
+    const text=v>0?'重叠 '+v+' mm³':(g===1?'≥ ':'')+g+' mm';
+    return '<div class="'+(v>0?'hit':'')+'"><span>'+k.split('/').map(k=>names[k]).join(' / ')+'</span>'+text+'</div>';
+  }).join('');
+}
+$('reset').onclick=()=>{yaw=.62; tilt=-1.12; scale=1; $('pitch').value=$('roll').value=0;
+  for (const input of document.querySelectorAll('[type=checkbox]')) input.checked=true; draw();};
+document.querySelectorAll('input').forEach(el=>el.oninput=draw);
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove=e=>{
+  if (!canvas.hasPointerCapture(e.pointerId)) return;
+  yaw+=e.movementX*.01; tilt+=e.movementY*.01; draw();
+};
+canvas.onwheel=e=>{e.preventDefault(); scale=Math.min(4,Math.max(.4,scale*Math.exp(-e.deltaY*.001)));draw();};
+new ResizeObserver(()=>{
+  const dpi=Math.min(devicePixelRatio,2);
+  canvas.width=canvas.clientWidth*dpi; canvas.height=canvas.clientHeight*dpi; draw();
+}).observe(canvas);
+$('reset').click();
+</script>
+</html>

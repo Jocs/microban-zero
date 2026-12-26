@@ -1,0 +1,3 @@
+{"start_ms":0,"work_ms":10.2,"imu_age_ms":4.1,"bus_errors":0,"imu_fresh":true}
+{"start_ms":20,"work_ms":9.7,"imu_age_ms":6.2,"bus_errors":0,"imu_fresh":true}
+{"start_ms":40,"work_ms":21.5,"imu_age_ms":21.0,"bus_errors":1,"imu_fresh":false}

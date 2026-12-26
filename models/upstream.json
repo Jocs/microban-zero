@@ -1,0 +1,32 @@
+{
+  "repo": "https://github.com/Rhoban/microban.git",
+  "commit": "d0a128d180ecfce69eaaf31b295a0fce31280bfd",
+  "files": {
+    "assets/ankle_dbl_block__configuration_right.stl": "7fe7356ac4d07fe93040be68af210d55ab6a0dcdfa4d9882768b8feff7e2a905",
+    "assets/arm_bearing_support__configuration_right.stl": "75b936438bdb6b62736d6b7b10b46ce877d4370727faceae027b1141abca68c0",
+    "assets/battery.stl": "46bfa2a22ba14628af86fd82f412b9e6ac7c2934171872b2851f6acffdef7d11",
+    "assets/bts2_m2_6x8.stl": "93816c7bc9f389e788c7c96f15be96efc7f6ae64c60232d312c04e316bfec940",
+    "assets/chest__configuration_right.stl": "d9a6cd9b153ef75913aad9a16461e947499e583a02275c10407aea5c2e3f309e",
+    "assets/dc15_a01_horn_idle2_dummy.stl": "40455b774c89c23a68b34056e6cc0587b4c23ea2ecfac4e5b4b713d1b2e23ce9",
+    "assets/dc15_a01_idle_cap_dummy.stl": "b5a94e1d09efe5c0b754fcfd7dfc3bbb3c8e48ba531659f1c27dec6e9b15108b",
+    "assets/femur__configuration_left.stl": "3a06675c2b266d2ba2c760e0b6211edd8f628eb69563a8df47d3f5edc8f2f432",
+    "assets/femur__configuration_right.stl": "5ebf1d61d9e2f00f1ab5de8596965e16098e9253efe019e254d72b6b75dfe617",
+    "assets/foot__configuration_right.stl": "e157450cd49fddd719db849e2e5494533b823a01c7443142fea7fb10eb56c4cb",
+    "assets/head__configuration_right.stl": "44499a31f1c8c9a85433bbfd7ce12859eb1e841c632afde7c8e6eb8e2a259cfc",
+    "assets/hip__configuration_right.stl": "6ad9a9afe37826f11ab041fb02853c1e90e6d1ae0cdd0158a48bf6e13d496277",
+    "assets/hip_dbl_block__configuration_left.stl": "f70a7b8dfb4dd6d05233f102457db085b38150e460fc59a1a2bb8bab11df9a18",
+    "assets/hip_dbl_block__configuration_right.stl": "219aea2aa6a786bd4d181a2324c5e101c2ce29b3b6f0078579f85f49a8145d7d",
+    "assets/humerus.stl": "b614448aec0afb1ff6a1a41bd7900ddeb43d0fe98b2a6cd8994b0a8efe9f29b9",
+    "assets/pelvis__configuration_right.stl": "0d8e1fa5ffc4e03c7ece6b5741813f6d35e7f8941e67fff12cf800f5625289a5",
+    "assets/radius.stl": "fde50ad5c63a5bb2a35fcf950d24f34731a4cbdae04ad6e74d36477b3d56addf",
+    "assets/shoulder.stl": "e71d55164ab9fd127fdae44669a951d9b1ac239f3c62e6bfdd266d418525c5bd",
+    "assets/spacer__configuration_right.stl": "001b2d16c008b50570a6deabf6e66aa6ee8736655eab1376d87bbc60e8db2813",
+    "assets/switch.stl": "2908d7222f24c93f639e4e546f76f3b2cea08de983da6c643b926a3f97177e38",
+    "assets/tibia__configuration_left.stl": "62c50f2c718ede723f9db50c97825c4655edc4986feadb558c976f5d30eb15dc",
+    "assets/tibia__configuration_right.stl": "88f47086845e52bf1334b4f74ea086dc647c3f738b23d502f86b3bbf6fa43251",
+    "assets/trunk_top__configuration_right.stl": "f1fc9c48cb2a241084048cdd439fa6edccb409281f0c1f585f143f16b4aa98c0",
+    "assets/xl330.stl": "0aca2dcb9f30e0bb7c435cc74f115cce7314b51851bc57e103397108bdaeab35",
+    "assets/xl330_without_horn.stl": "7b83cfc45390aea5852464ba4194b2c75ac9a1976039db7f7fa8830d48860947",
+    "robot.xml": "467b02e6d897d5871e0ec753016c0b1c87482ae0584ca7b760b9f5a2b435a797"
+  }
+}

@@ -1,0 +1,507 @@
+{
+  "source": "https://github.com/Rhoban/microban/blob/main/src/model/urdf/robot.urdf",
+  "notes": "原版 main 的局部坐标，限位仅作几何参考。不可直接用于飞特实机。来源 Rhoban / Marc Duclusaud，派生几何参考按 CC BY-NC-SA 4.0 提供。",
+  "joints": [
+    {
+      "name": "left_hip_yaw",
+      "id": 11,
+      "parent": "trunk",
+      "child": "hip_2",
+      "xyz_mm": [
+        0,
+        36,
+        0
+      ],
+      "rpy_rad": [
+        0,
+        0,
+        -3.14159
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -60,
+        240
+      ]
+    },
+    {
+      "name": "left_hip_roll",
+      "id": 12,
+      "parent": "hip_2",
+      "child": "hip_block__configuration_left",
+      "xyz_mm": [
+        20,
+        0,
+        -21.4
+      ],
+      "rpy_rad": [
+        -1.5708,
+        0,
+        1.5708
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -35,
+        35
+      ]
+    },
+    {
+      "name": "left_hip_pitch",
+      "id": 13,
+      "parent": "hip_block__configuration_left",
+      "child": "femur__configuration_left",
+      "xyz_mm": [
+        -14.5,
+        0,
+        38.5
+      ],
+      "rpy_rad": [
+        0,
+        -1.5708,
+        0
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -90,
+        90
+      ]
+    },
+    {
+      "name": "left_knee",
+      "id": 14,
+      "parent": "femur__configuration_left",
+      "child": "tibia__configuration_left",
+      "xyz_mm": [
+        5,
+        62,
+        0
+      ],
+      "rpy_rad": [
+        0,
+        0,
+        0
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -45,
+        135
+      ]
+    },
+    {
+      "name": "left_ankle_pitch",
+      "id": 15,
+      "parent": "tibia__configuration_left",
+      "child": "ankle_block__configuration_right",
+      "xyz_mm": [
+        -8,
+        61.2131,
+        0
+      ],
+      "rpy_rad": [
+        0,
+        0,
+        3.14159
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -90,
+        35
+      ]
+    },
+    {
+      "name": "left_ankle_roll",
+      "id": 16,
+      "parent": "ankle_block__configuration_right",
+      "child": "foot_2",
+      "xyz_mm": [
+        38.5,
+        0,
+        -14.5
+      ],
+      "rpy_rad": [
+        0,
+        -1.5708,
+        0
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -35,
+        35
+      ]
+    },
+    {
+      "name": "right_hip_yaw",
+      "id": 21,
+      "parent": "trunk",
+      "child": "hip",
+      "xyz_mm": [
+        0,
+        -36,
+        0
+      ],
+      "rpy_rad": [
+        0,
+        0,
+        0
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -240,
+        60
+      ]
+    },
+    {
+      "name": "right_hip_roll",
+      "id": 22,
+      "parent": "hip",
+      "child": "hip_block__configuration_right",
+      "xyz_mm": [
+        -20,
+        0,
+        -21.4
+      ],
+      "rpy_rad": [
+        -1.5708,
+        0,
+        -1.5708
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -35,
+        35
+      ]
+    },
+    {
+      "name": "right_hip_pitch",
+      "id": 23,
+      "parent": "hip_block__configuration_right",
+      "child": "femur__configuration_right",
+      "xyz_mm": [
+        -14.5,
+        0,
+        38.5
+      ],
+      "rpy_rad": [
+        3.14159,
+        1.5708,
+        0
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -90,
+        90
+      ]
+    },
+    {
+      "name": "right_knee",
+      "id": 24,
+      "parent": "femur__configuration_right",
+      "child": "tibia__configuration_right",
+      "xyz_mm": [
+        -5,
+        -62,
+        0
+      ],
+      "rpy_rad": [
+        0,
+        0,
+        0
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -45,
+        135
+      ]
+    },
+    {
+      "name": "right_ankle_pitch",
+      "id": 25,
+      "parent": "tibia__configuration_right",
+      "child": "ankle_block__configuration_left",
+      "xyz_mm": [
+        8,
+        -61.2131,
+        0
+      ],
+      "rpy_rad": [
+        0,
+        0,
+        3.14159
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -90,
+        35
+      ]
+    },
+    {
+      "name": "right_ankle_roll",
+      "id": 26,
+      "parent": "ankle_block__configuration_left",
+      "child": "foot",
+      "xyz_mm": [
+        -38.5,
+        0,
+        -14.5
+      ],
+      "rpy_rad": [
+        3.14159,
+        -1.5708,
+        0
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -35,
+        35
+      ]
+    },
+    {
+      "name": "left_shoulder_pitch",
+      "id": 31,
+      "parent": "trunk",
+      "child": "shoulder_2",
+      "xyz_mm": [
+        0,
+        50.5,
+        81
+      ],
+      "rpy_rad": [
+        1.5708,
+        0,
+        -3.14159
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -180,
+        180
+      ]
+    },
+    {
+      "name": "left_shoulder_roll",
+      "id": 32,
+      "parent": "shoulder_2",
+      "child": "humerus__configuration_left",
+      "xyz_mm": [
+        -14.5,
+        0,
+        19.5
+      ],
+      "rpy_rad": [
+        -3.14159,
+        1.5708,
+        0
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        0,
+        180
+      ]
+    },
+    {
+      "name": "left_elbow",
+      "id": 33,
+      "parent": "humerus__configuration_left",
+      "child": "radius_2",
+      "xyz_mm": [
+        -14.5,
+        51.5,
+        -14.5
+      ],
+      "rpy_rad": [
+        0,
+        -1.5708,
+        0
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -125,
+        125
+      ]
+    },
+    {
+      "name": "right_shoulder_pitch",
+      "id": 41,
+      "parent": "trunk",
+      "child": "shoulder",
+      "xyz_mm": [
+        0,
+        -50.5,
+        81
+      ],
+      "rpy_rad": [
+        -1.5708,
+        0,
+        0
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -180,
+        180
+      ]
+    },
+    {
+      "name": "right_shoulder_roll",
+      "id": 42,
+      "parent": "shoulder",
+      "child": "humerus__configuration_right",
+      "xyz_mm": [
+        14.5,
+        0,
+        -19.5
+      ],
+      "rpy_rad": [
+        -3.14159,
+        -1.5708,
+        0
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -180,
+        0
+      ]
+    },
+    {
+      "name": "right_elbow",
+      "id": 43,
+      "parent": "humerus__configuration_right",
+      "child": "radius",
+      "xyz_mm": [
+        -14.5,
+        -51.5,
+        -14.5
+      ],
+      "rpy_rad": [
+        0,
+        1.5708,
+        0
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -125,
+        125
+      ]
+    },
+    {
+      "name": "head",
+      "id": 51,
+      "parent": "trunk",
+      "child": "head",
+      "xyz_mm": [
+        -2.04165,
+        0,
+        126
+      ],
+      "rpy_rad": [
+        0,
+        0,
+        1.5708
+      ],
+      "axis_local": [
+        0,
+        0,
+        1
+      ],
+      "reference_only_range_deg": [
+        -90,
+        90
+      ]
+    }
+  ],
+  "link_mass_g": {
+    "trunk": 347.283,
+    "body": 0.000001,
+    "imu": 0.000001,
+    "head": 16.6215,
+    "shoulder": 8.98451,
+    "humerus__configuration_right": 41.6867,
+    "radius": 11.5415,
+    "hip": 8.84451,
+    "hip_block__configuration_right": 47.63,
+    "femur__configuration_right": 14.726,
+    "tibia__configuration_right": 30.0463,
+    "ankle_block__configuration_left": 47.22,
+    "foot": 16.823,
+    "right_foot": 0.000001,
+    "shoulder_2": 8.98451,
+    "humerus__configuration_left": 41.6867,
+    "radius_2": 11.5415,
+    "hip_2": 8.84451,
+    "hip_block__configuration_left": 47.63,
+    "femur__configuration_left": 14.726,
+    "tibia__configuration_left": 30.0463,
+    "ankle_block__configuration_right": 47.22,
+    "foot_2": 16.823,
+    "left_foot": 0.000001
+  }
+}

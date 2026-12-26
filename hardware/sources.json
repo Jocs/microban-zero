@@ -1,0 +1,49 @@
+{
+  "Rhoban/microban": {
+    "commit": "d0a128d180ecfce69eaaf31b295a0fce31280bfd",
+    "sha256": {
+      "cad/LICENSE": "1212f334c65178a0a095851cb19ded6547a76e15e080fccd639cfd9648bfc845",
+      "cad/microban.step": "21895e4317c22166c9e7b7d4651412b5d40fc9db3d7259bc9639b4441efa3565",
+      "cad/step/ankle_dbl_block.step": "a9a6896efcd38ac6d521598e12a78e02b714f993db32c1c2d32c34ecdff89cc1",
+      "cad/step/foot.step": "6f252bdfe33294d685146315778f1560945def6f756d56002463a9a321fe4156",
+      "cad/step/spacer.step": "ca63654ec6083a95a98a79ff05cffe4ed4057bf845655d27ffa93d5c1d48c645",
+      "cad/step/tibia_left.step": "a519261781ebdbf06188d10322598cd3e56a27a8c6d98a9ab4d7411f23e6bc7d",
+      "docs/assembly.md": "68dd9afb72c06c2af39e86ac93e4f9a1aa59e1bca22e577161a12c59b41f0448",
+      "src/model/urdf/robot.urdf": "b5d2863ab255b1dbf6908beead7f0177b1935e849294181b5d25a4c606ee9dab"
+    }
+  },
+  "ZhibanpandaRobot/mozi_hardware": {
+    "commit": "a4439da75f5d3114f2dd53a987037bfb080383bc",
+    "sha256": {
+      "LICENSE": "cb1d15f04764597cacee8f82c950ea6f53a9b78ca5008c74f56a317df1b9dd6b",
+      "model/LICENSE.md": "addac66dd18b285e52e89002a704dc811c29df053c8088e9424fa3cf288be5ed",
+      "model/MOZI_05_01 脚底板X2.STL": "a643a3837598b3c2b6c7b1bd591310b582ec858b0e93468fbb844d0814ee1baa",
+      "model/MOZI_05_02 后支撑X2.STL": "29a7662890999336d96f2b0772c57c8364d511db7b501546b6e1b856ef1f07e2",
+      "model/MOZI_05_03 前支撑01.STL": "54332b2f029ea632cc4631e18b6e48713d7306b07d1dca721bf3a3c1a7b8f66e",
+      "model/MOZI_05_04 转轴X2.STL": "c5897b6ac5b992e66996d123b86e5419b2b62fb5031b8641eb935bc1d2cb3861",
+      "model/MOZI_99_01 标零工装.STL": "156f001566273d49062d0acf10b274e4e9ee6bff0d2a2f50ce3b4a6bc0455ba6",
+      "model/MOZI_PLATE_ALL.3mf": "8c47e895e5eaca06c5ae32807f9df5c9e0c5345db93afab61ca0b1ced1cb3adb",
+      "model/打印指南.md": "2e0db4349eb6ba7a6add2f6212d94aa269dadda6fc509395382f971f0f30d72c"
+    }
+  },
+  "JoyandAI/OpenMicroDuck": {
+    "commit": "b88bdd57cca4826153606ff5c8fd36d08d3ab9fc",
+    "sha256": {
+      "LICENSE": "a7bf9c1c8866b0f49921fca560d4f04fc61e7e2994ae05b3f49346d621fde937",
+      "cad/XL330.STEP": "0418c119790afa279d346c42a304c26411c5d06b3e863550621b1168dbbfb916",
+      "cad/parts/V2/ankle_left.stl": "a4841f84936d7614f90fae38a65600adbc3cddd51c25b0e05db4ca121cdb07e5",
+      "hardware_spec/hardware/elec_Zero_Robot_HAT_JoyandAI2_v1.4.kicad_pcb": "988f3c08b006266592972d21ce374b446cb6cd8d60966ca437176588ba519eb9",
+      "hardware_spec/servo/HD-1910-C001串型规格书-20260907.pdf": "aafd3b6a03f4902f74164bf49091d88c01418b12ddf7d5f8118cbc763f03f9a9"
+    }
+  },
+  "ftservo/ftservo-wiki": {
+    "commit": "5637b7985bffb9baa3cda9d0f266be9c1714eb84",
+    "sha256": {
+      "docs/products/models/hd-1910-c001/images/HD-1910-C001-20260902.stp": "80f956c93e65bd091f49888c4178dc5c4fbf3049cea2a1449085f5e68088c5a2",
+      "docs/products/models/hd-1910-c001/images/drawing.webp": "caef5c91671a8613a683cfaedc389bc2facb3539418a3bab9adc459f612813fe",
+      "docs/products/models/hd-1910-c001/images/interface.webp": "dbc3cd01180a6bbbebefce471665944f3d6d6b9baf09b7ffed85eecbf9308610",
+      "docs/products/models/hd-1910-c001/main.md": "f17cf58e49d45cee349534e15acfa1c39a2e8f86a425b5411244233f1245b715",
+      "docs/products/models/hd-1910-c001/mechanical.md": "cfc9a5b62952b8234ed93008a1f652b26684986dbbff918fd217a470d2846ec8"
+    }
+  }
+}
