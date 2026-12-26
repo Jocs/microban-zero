@@ -14,12 +14,15 @@ from pathlib import Path
 
 import cadquery as cq
 
-from hardware.cad import check, formats, gauges, legs, torso, upper
+from hardware.cad import check, formats, gauges, legs, original, torso, upper
 from hardware.cad.common import Fit, Kit
 from hardware.cad.package import bundle
 from hardware.compare import HERE
 
 PARAMETERS = {"interface": Fit, "legs": legs.Params, "torso": torso.Params, "upper": upper.Params}
+# Fit also serves the early ankle study. Its synthetic bridge and sole have no
+# editable counterparts in the STEP-based kit.
+PROXY_ONLY = {"roll_offset", "bridge_height", "sole_depth", "sole_length", "sole_width"}
 TARGET = check.ROOT / "runs/cad"
 
 
@@ -34,6 +37,8 @@ def parameters(path):
             type(v) not in (int, float) or not math.isfinite(v) for v in fields.values()
         ):
             raise ValueError(f"Invalid mm dimension in {name}")
+        if name == "interface" and PROXY_ONLY.intersection(fields):
+            raise ValueError("Legacy ankle dimensions cannot move the original Microban sole")
         values[name] = cls(**fields)
     return values
 
@@ -72,7 +77,10 @@ def bom(record):
 
 
 def generate(root, params, chain, only_gauges):
-    write_json(root / "dimensions.json", {k: asdict(v) for k, v in params.items()})
+    dimensions = {k: asdict(v) for k, v in params.items()}
+    for key in PROXY_ONLY:
+        del dimensions["interface"][key]
+    write_json(root / "dimensions.json", dimensions)
     kit = Kit(params["interface"]) if only_gauges else make_kit(params)
     placements = check.axes(kit, chain) if not only_gauges else {}
     models = {k: check.mesh(v.shape, k) for k, v in kit.parts.items()}
@@ -85,6 +93,7 @@ def generate(root, params, chain, only_gauges):
         hardware="NOT_RUN",
         upstream=json.loads((HERE / "sources.json").read_text())["Rhoban/microban"]["commit"],
         unit="mm",
+        original_parts=original.changes(models),
         axes=placements,
         overlap_threshold_mm3=check.VOLUME_TOL,
         poses_checked=len(samples),
@@ -118,14 +127,18 @@ def generate(root, params, chain, only_gauges):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--fetch", action="store_true", help="按 SHA-256 下载缺失的基准 URDF")
+    parser.add_argument(
+        "--fetch", action="store_true", help="按 SHA-256 下载缺失的原版 STEP 和 URDF"
+    )
     parser.add_argument("--dimensions", type=Path, help="JSON 局部覆写，按模块分组")
-    parser.add_argument("--gauges", action="store_true", help="只生成量规，不需要 URDF")
+    parser.add_argument("--gauges", action="store_true", help="只生成量规，不需要上游模型")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     dest = args.out or (TARGET.with_name("gauges") if args.gauges else TARGET)
     params = parameters(args.dimensions)
     chain = None if args.gauges else check.tree(args.fetch)
+    if not args.gauges:
+        original.source(args.fetch)
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists() and (dest.is_symlink() or not (dest / ".trial-kit").is_file()):
         raise ValueError(f"Refusing to replace unrelated directory {dest}")

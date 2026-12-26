@@ -71,7 +71,7 @@ make simulate
 
 [试印包下载](https://github.com/Jocs/microban-zero/raw/main/hardware/print/microban-zero-trial.zip) · [只打印首盘量规](hardware/print/00_gauges_01.3mf) · [分件、装配与改尺寸](hardware/print/README.md) · [参数化源文件](hardware/cad)
 
-解压后打开 `index.html` 即可旋转和分解检查。整机共 **42 个打印结构件，另有 3 个量规**，提供单件 STEP、STL 和分盘 3MF。模型保留原版关节轴线，重画了 HD-1910-C001 的双盘支撑、ZERO 3W 与 Pollen C1 夹座。先核孔，再试印单侧踝。
+解压后打开 `index.html` 即可查看和分解整机。全套 **40 个结构件和 3 个量规**，提供单件 STEP、STL 和分盘 3MF。以 [Microban 原装配 STEP](https://github.com/Rhoban/microban/blob/d0a128d180ecfce69eaaf31b295a0fce31280bfd/cad/microban.step) 为底稿，保留原头型、封闭胸壳、四肢和脚底，局部调整 HD-1910-C001 配合面与线窗。ZERO 3W 和 Pollen C1 沿用原前胸四柱竖装。先核孔，再试印单侧踝。
 
 ```sh
 make cad ARGS=--gauges
@@ -79,7 +79,7 @@ make cad ARGS=--fetch
 open runs/cad/index.html
 ```
 
-**仅供断电试装。** 原仿真限位的 8 个髋、膝端点有碰撞，在查看器中选择带 × 的姿态即可定位。装配 CAD 未经实物、强度或步态验证，尚未替换 `make view` 中的 MuJoCo 代理模型。
+**仅供断电试装。** 原配置中存在会碰撞的关节端点。在查看器中选择带 × 的姿态即可定位。装配 CAD 未经实物、强度或步态验证，`make view` 仍使用 M0 的 MuJoCo 代理模型。
 
 ## 采购与试装前先核对三项
 
@@ -89,14 +89,14 @@ open runs/cad/index.html
 make servo-check ARGS=--fetch
 make fit-review ARGS=--fetch
 make hat-step ARGS=--fetch
-make mount
-open runs/servo/index.html runs/fit/index.html runs/mount/index.html
+make cad ARGS=--fetch
+open runs/servo/index.html runs/fit/index.html runs/cad/index.html
 ```
 
 | 项目 | 如何判断 |
 |---|---|
 | [HD-1910-C001 舵机](docs/servo.md) | 以 HD 尺寸图定安装孔。STEP 内部名为 HL，24 个孔位已交叉复核。打印 A4 核对页，先量同批两颗，避免按 HL 接线或选螺钉。 |
-| [主控与 HAT](docs/mount.md) | C1 在上胸横装，J14 出线。直出线向后加深 57 mm，预成型侧出线可试 49 mm。设计板间距 13 mm，先量 2×20 排针插合深度，可能需加长针或延长座。 |
+| [主控与 HAT](docs/cad-torso.md) | 沿用前胸 58 × 23 mm 孔位。试配板间净距 10 mm、J14 预成型短弯线。先核排针插合、焊脚、插头与电池占位，重测 IMU 安装方向。`make mount` 仅复现旧背板方案。 |
 | [板载 IMU](docs/hat.md) | 核对 `ASE01187-C1` 和 U11 BMI088。用 `./mb imu identify local/hat/board.json --template` 新建待填记录。D1 的 U12 需要另一驱动，当前拒绝。 |
 
 **先买两轴台架用量。** [fanhao375 的首台记录与接线模型所用板号不同](docs/fanhao.md)。请卖家提供当批 C1 正反面和 U11 近照，核对 R33 贴装、排针高度和转接线两端针序。准备 ZERO 3W 1 GB、64 GB TF、C1 各一，同批 HD-1910-C001 两颗、限流电源和独立急停。HAT 刚性固定在躯干，暂不买独立 IMU。

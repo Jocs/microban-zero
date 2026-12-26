@@ -52,6 +52,10 @@ def mesh(shape, name):
     vertices, triangles = shape.tessellate(0.025, 0.18)
     xyz = np.round(np.array([v.toTuple() for v in vertices]), 6)
     result = trimesh.Trimesh(vertices=xyz, faces=triangles, process=True)
+    # The upstream chest and radius have seam triangles with coincident vertices.
+    # Drop only duplicate/degenerate faces. Never fill holes in a printable solid.
+    result.update_faces(result.unique_faces() & result.nondegenerate_faces())
+    result.remove_unreferenced_vertices()
     if not result.is_volume:
         raise ValueError(f"{name}: non-watertight or inconsistent tessellation")
     return result
@@ -116,20 +120,29 @@ def transforms(chain, angles, motors):
     return result
 
 
+def manifold(obj, name):
+    body = mf.Manifold(
+        mf.Mesh64(
+            np.ascontiguousarray(obj.vertices, float),
+            np.ascontiguousarray(obj.faces, np.uint64),
+        )
+    )
+    if body.status() != mf.Error.NoError:
+        raise ValueError(f"{name}: invalid surface for interference check")
+    return body
+
+
+def intersection(a, b, label):
+    overlap = a ^ b
+    if overlap.status() != mf.Error.NoError:
+        raise ValueError(f"Boolean failed {label}")
+    return abs(overlap.volume())
+
+
 def collisions(kit, chain, meshes, samples=None):
     """Use link-relative poses so identical contacts are evaluated once per sweep."""
-    bodies = {}
-    bounds = {}
-    for name, obj in meshes.items():
-        bodies[name] = mf.Manifold(
-            mf.Mesh64(
-                np.ascontiguousarray(obj.vertices, float),
-                np.ascontiguousarray(obj.faces, np.uint64),
-            )
-        )
-        if bodies[name].status() != mf.Error.NoError:
-            raise ValueError(f"{name}: invalid surface for interference check")
-        bounds[name] = obj.bounds
+    bodies = {n: manifold(obj, n) for n, obj in meshes.items()}
+    bounds = {n: obj.bounds for n, obj in meshes.items()}
     names = list(meshes)
     centers = np.array([bounds[n].mean(axis=0) for n in names])
     radii = np.array([np.diff(bounds[n], axis=0)[0] / 2 for n in names])
@@ -155,10 +168,7 @@ def collisions(kit, chain, meshes, samples=None):
                     cache[key] = 0
                 else:
                     moving = bodies[b].transform(relative[:3])
-                    overlap = bodies[a] ^ moving
-                    if overlap.status() != mf.Error.NoError:
-                        raise ValueError(f"Boolean failed {a}/{b}")
-                    cache[key] = abs(overlap.volume())
+                    cache[key] = intersection(bodies[a], moving, f"{a}/{b}")
             volume = cache[key]
             if volume > VOLUME_TOL:
                 hits.append([a, b, round(volume, 5)])

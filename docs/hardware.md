@@ -23,7 +23,7 @@ uv run --script hardware/check_fit.py -v
 
 | 来源 | 复核结果和使用范围 |
 |---|---|
-| [Rhoban Microban](https://github.com/Rhoban/microban/tree/d0a128d180ecfce69eaaf31b295a0fce31280bfd/cad) | 读取整机及四件 STEP、URDF 和双机块装配说明。CAD © 2026 Marc Duclusaud，[CC BY-NC-SA 4.0](https://github.com/Rhoban/microban/blob/d0a128d180ecfce69eaaf31b295a0fce31280bfd/cad/LICENSE)。本页的派生尺寸与结构草模沿用该许可，重建双机桥、叉板和后支撑。 |
+| [Rhoban Microban](https://github.com/Rhoban/microban/tree/d0a128d180ecfce69eaaf31b295a0fce31280bfd/cad) | 读取整机及四件 STEP、URDF 和双机块装配说明。CAD © 2026 Marc Duclusaud，[CC BY-NC-SA 4.0](https://github.com/Rhoban/microban/blob/d0a128d180ecfce69eaaf31b295a0fce31280bfd/cad/LICENSE)。试装包从装配 STEP 提取原件并按硬件接口局部修改，原件和改型件均沿用该许可。 |
 | [MOZI](https://github.com/ZhibanpandaRobot/mozi_hardware/tree/a4439da75f5d3114f2dd53a987037bfb080383bc/model) | 查阅 3MF 对象、前后支撑、转轴、脚底和标零工装 STL。原脚底外包络约 101.35 × 41.5 × 50 mm，整件工装约 230 × 47 × 298 mm。只参考分件与双侧定位。模型[另有许可](https://github.com/ZhibanpandaRobot/mozi_hardware/blob/a4439da75f5d3114f2dd53a987037bfb080383bc/model/LICENSE.md)，未授权不得商用或付费代打。 |
 | [OpenMicroDuck](https://github.com/JoyandAI/OpenMicroDuck/tree/b88bdd57cca4826153606ff5c8fd36d08d3ab9fc) | 对照 XL330 STEP、V2 左踝 STL、飞特规格书和 v1.4 PCB。CAD 按 [CC BY-NC-SA 4.0](https://github.com/JoyandAI/OpenMicroDuck/blob/b88bdd57cca4826153606ff5c8fd36d08d3ab9fc/LICENSE)。不分发设计文件，未移植鸭子的单轴踝或 ID 200。 |
 | [Pollen RPI Robot HAT C1](https://github.com/pollen-robotics/elec_RPI_Robot_HAT/tree/88d51faf7f5fcc845d2e3b42d4f05ebb98b963b9) | 锁定 ASE01187-C1 的 PCB、BOM、POS 和 STEP 压缩包。按[选型记录](fanhao.md)区别 C1、D1 与复刻板。仅引用测量值。 |
@@ -59,13 +59,13 @@ open runs/mount/index.html
 - **肩、髋与颈部**　按原网格正投影，肩内侧横向相距 49，髋顶到颈下缘为 74。假设固定外端，让飞特 30.2 总宽相对原无盘 26 的增量全向内侧延伸，窗口缩至 40.6 × 65.6。板叠竖放宽高总余量分别为 9.7、0.6，横放宽度差 24.4。优先量颈底和髋顶之间的真实深度截面，核对前后错层可否避让，保留 TF、USB、线束、散热及装拆空间。
 - **电池与胸腔**　原电池最前端至胸件最前外表面相差约 43。该值包含壳壁和内部机构，无法直接当作可用板叠厚度。先量电池包及保护板、支柱、连接器和折弯包络，再确定前后位置和质心。投影不判定实体干涉，`envelope.fit` 保持 `BLOCKED`。
 
-**改型方案**　[上胸横装](mount.md)复用上排两个孔并增加顶部定位舌。四角采用外侧压条，J14 出线。默认直出线方案向后加深 57 mm，预成型侧出线 49 mm。两案均须实测排针、插头、支撑、重量及板叠净空。
+**当前改型**　[前胸竖装](cad-torso.md)使用原四个安装柱，ZERO 3W 与 C1 的板间净距暂定 10 mm。仅在断电状态下试配短弯线和电池。旧[后置方案](mount.md)及 `make mount` 的数字仅属于旧包络检查。
 
-`make fit-review` 默认逐项比对 C1 生产资料、[网络与尺寸检查](../hardware/hat_review.py)和默认背板。POS 以辅助原点和焊盘排中心定位，JST 封装原点为 1 脚。报告的 `pollen_c1.nets` 列出已核对的焊盘，`sockets` 给出四个插座包络。仅需历史对比时用 `make fit-review ARGS="--fetch --compare-joy"`，结果另存于同一报告的 `joy_comparison`，不切换板型。
+`make fit-review` 默认逐项比对 C1 生产资料、[网络与尺寸检查](../hardware/hat_review.py)和旧筛查背板。POS 以辅助原点和焊盘排中心定位，JST 封装原点为 1 脚。报告的 `pollen_c1.nets` 列出已核对的焊盘，`sockets` 给出四个插座包络。仅需历史对比时用 `make fit-review ARGS="--fetch --compare-joy"`，结果另存于同一报告的 `joy_comparison`，不切换板型。
 
 ## 试制前准备
 
-1. 先备 Radxa ZERO 3W 1 GB、64 GB 耐久 TF 卡、确认 U11 实贴的 Pollen C1 各一，核对 13 mm 板间距所需的加长排针或延长座、JST EH 3P 至飞特的转接线，另备同批 HD-1910-C001 两颗、配套主从盘与原线、限流电源、独立急停、夹具、卡尺、秤、万用表。电流探头、示波器、测温及逻辑分析仪用于带载前核查。先暂缓电池选型和剩余舵机采购。
+1. 先备 Radxa ZERO 3W 1 GB、64 GB 耐久 TF 卡、确认 U11 实贴的 Pollen C1 各一，核对 10 mm 净距下排针和排母的有效插合、JST EH 3P 至飞特的转接线，另备同批 HD-1910-C001 两颗、配套主从盘与原线、限流电源、独立急停、夹具、卡尺、秤、万用表。电流探头、示波器、测温及逻辑分析仪用于带载前核查。先暂缓电池选型和剩余舵机采购。
 2. 每个样本单独复制 [空测量记录](../hardware/measurements.template.json) 至 `local/`，保留批次、照片、仪表、固件和复核人。独立记录正反面螺纹、有效深度、紧固件叠厚、从动轴承配合与预紧。夹耳沉头凸高和内侧工具可达性需先确认。实测后按孔规、双机桥、小腿下叉、脚底及后桥各一件的顺序试制，保存打印参数及版本。
 3. 先断电预插线，再装双机块与从动支承。以小腿和足底两个基准面定位零位，检查轴线同心、回差、线束拉扯与对角极限位置。实测机械止挡单独保留余量。右腿重新核查镜像后左右限位和出线。
 4. 再处理单腿髋架、骨盆与配重。板叠固定在胸腔中线，留 TF 抽取、USB 插拔、天线、散热与电池快拆空间。记录 IMU 外参及各件质量、质心、惯量，更新模型后再设计肩臂和头。

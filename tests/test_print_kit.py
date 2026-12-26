@@ -50,14 +50,42 @@ def test_scope_and_sources(kit):
         f"{side}_{joint}_{limit}"
         for side, inward in (("left", "lower"), ("right", "upper"))
         for joint, limit in (
-            ("hip_yaw", inward),
+            ("hip_yaw", "lower"),
+            ("hip_yaw", "upper"),
             ("hip_roll", inward),
             ("hip_pitch", "upper"),
             ("knee", "upper"),
+            ("ankle_pitch", "lower"),
+            ("ankle_pitch", "upper"),
         )
     }
     assert "CC BY-NC-SA 4.0" in kit.read("README.md").decode()
     assert not any(name.endswith(".gcode") for name in kit.namelist())
+
+
+def test_original_microban_geometry(kit):
+    original = json.loads(kit.read("inspection.json"))["original_parts"]
+    parts = json.loads(kit.read("parts.json"))
+    assert set(original) == {k for k in parts if not k.startswith("gauge_")}
+    assert len({r["step_solid_index"] for r in original.values()}) == 40
+    for name, row in original.items():
+        assert row["adapted_mm3"] == pytest.approx(parts[name]["solid_mm3"], rel=0.005)
+        assert 0 < row["common_mm3"] <= min(row["original_mm3"], row["adapted_mm3"]) + 0.001
+    # A matching bounding box alone would accept a redesigned face, chassis or palm.
+    for name, minimum in {
+        "head": 0.998,
+        "chest": 0.97,
+        "trunk_top": 0.96,
+        "left_radius": 0.96,
+        "right_radius": 0.96,
+        "left_foot": 0.96,
+        "right_foot": 0.96,
+    }.items():
+        row = original[name]
+        assert row["common_mm3"] >= minimum * row["original_mm3"], name
+    for name in ("pelvis", "left_arm_bearing_support", "right_arm_bearing_support"):
+        row = original[name]
+        assert row["original_mm3"] == row["common_mm3"] == row["adapted_mm3"]
 
 
 def test_trial_solids(kit):
@@ -75,7 +103,7 @@ def test_trial_solids(kit):
             assert part["plate"] == ref["plate"]
             assert part["solid_mm3"] == pytest.approx(ref["solid_mm3"], abs=0.01)
             np.testing.assert_allclose(part["print_xyz_mm"], ref["print_xyz_mm"], atol=0.01)
-    assert len(parts) == 45
+    assert len(parts) == 43
     assert {n for n in parts if n.startswith("gauge_")} == {
         "gauge_case",
         "gauge_disc",

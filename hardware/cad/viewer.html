@@ -125,7 +125,7 @@ function draw(){
  const px=scale*Math.min(height/span,width/(isolate?span:252+2*spread));
  gl.viewport(0,0,width,height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  gl.uniform2f(loc("orbit"),yaw,tilt);gl.uniform3f(loc("zoom"),2*px/width,2*px/height,-1/650);
- let center=[-7,0,-4];
+ let center=[0,0,-4];
  if(isolate){const m=pose.matrices[select.group];center=[0,1,2].map(j=>m[12+j]+select.mid.reduce((s,v,i)=>s+v*m[4*i+j],0))}
  gl.uniform3fv(loc("origin"),center);
  for(const p of parts){
@@ -135,7 +135,7 @@ function draw(){
   gl.uniform3fv(loc("base"),col.map(v=>v/255));
   gl.uniformMatrix4fv(loc("model"),false,pose.matrices[p.group]);
   gl.uniform3fv(loc("mid"),p.mid);
-  gl.uniform1i(loc("shell"),p.name==="head_shell");
+  gl.uniform1i(loc("shell"),p.name==="head");
   gl.uniform3fv(loc("offset"),p.shift.map(v=>isolate?0:v*spread));
   gl.bindVertexArray(p.vao);gl.drawElements(gl.TRIANGLES,p.count,gl.UNSIGNED_INT,0);
  }

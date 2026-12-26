@@ -1,224 +1,130 @@
-"""Printable arms and head in the Microban zero pose. All dimensions in mm."""
+"""Local HD-1910 interface edits to the original Microban arm and head solids, mm."""
 
 from dataclasses import dataclass
-
-import cadquery as cq
+from math import hypot
 
 from hardware.cad.common import bore, box
+from hardware.cad.original import solid
+from hardware.cad.torso import NECK_X
 
 
 @dataclass(frozen=True)
 class Params:
-    arm_y: float = 70
-    shoulder_z: float = 81
-    pitch_face: float = 50.5
-    humerus: float = 51.5
-    forearm: float = 71.5
-    palm_offset: float = 10.5
-    gap: float = 0.2  # per side on the two-sided forks
-    head_x: float = -2.04165
-    neck_z: float = 126
-    head_length: float = 40
-    head_width: float = 50
-    head_height: float = 32.95
-    shell: float = 1.4
-    pilot: float = 1.6  # only the four shell-to-base screws
+    gap: float = 0.1  # Each fork face and housing side, not the whole width.
+    elbow_shift: float = 1.0  # Along the original hinge, split 33 - 29 mm evenly.
     wire_diameter: float = 3
-    wire_length: float = 8
+    wire_length: float = 4.5
 
     def __post_init__(self):
-        if self.gap < 0 or min(self.wire_diameter, self.wire_length, self.pilot) <= 0:
-            raise ValueError("Check arm gap, wire and shell pilot dimensions")
-        if not (
-            0 < self.shell < 5
-            and self.head_height > 30
-            and self.head_width >= 40
-            and self.head_length >= 39
-        ):
-            raise ValueError("The crown, vents and mounting ears need a larger head")
-        if self.forearm <= 57 or self.arm_y <= self.pitch_face:
-            raise ValueError("Check the forearm window length and shoulder plate spacing")
+        if not (0 <= self.gap <= 0.25 and 0.8 <= self.elbow_shift <= 1.2):
+            raise ValueError("Check original arm cheek thickness and bearing clearance")
+        if not (0 < self.wire_diameter <= 4 and 0 < self.wire_length <= 12):
+            raise ValueError("Check HD connector clearance")
 
 
-def _rounded(center, size, radius, axis="Z"):
-    part = cq.Workplane("XY").box(*size).edges("|" + axis).fillet(radius)
-    return part.val().translate(center)
+def _ports(p, c, axis, span):
+    """PCD 12 already matches four of the eight holes. Keep the existing counterbores."""
+    x, y, z = c
+    holes = [bore(c, axis, p.center_clearance, span)]
+    for off in (-p.pcd / 2, p.pcd / 2):
+        if axis != "x":
+            holes.append(bore((x + off, y, z), axis, p.pass_hole, span))
+        if axis != "y":
+            holes.append(bore((x, y + off, z), axis, p.pass_hole, span))
+        if axis != "z":
+            holes.append(bore((x, y, z + off), axis, p.pass_hole, span))
+    return holes
 
 
-def _flange(p, part, center, axis):
-    """Fixed drive plate. Four screws on the cardinal holes of the 8-hole disc."""
-    x, y, z = center
-    holes = [bore(center, axis, p.center_clearance, p.plate + 2)]
-    for offset in (-p.pcd / 2, p.pcd / 2):
-        other = (x, y, z + offset) if axis == "y" else (x, y + offset, z)
-        holes.append(bore((x + offset, y, z), axis, p.pass_hole, p.plate + 2))
-        holes.append(bore(other, axis, p.pass_hole, p.plate + 2))
-    return part.cut(*holes).clean()
+def _shoulder(src, p, d):
+    # Pitch mounting boss and roll fork. The centre screws enter along blind tracks.
+    tools = _ports(p, (0, 52.5, 81), "y", 5)
+    tools.extend(_ports(p, (0, 70, 81), "x", 38))
+    half = p.face_span / 2 + d.gap
+    tools.append(box((0, 71, 81), (2 * half, 21, 26)))
+    for side, depth in ((1, p.front_projection), (-1, p.rear_projection)):
+        reach = p.face_span / 2 + depth + 0.3
+        tools.append(box((side * (reach - 1), 75, 81), (2, 10, p.head_od + 0.45)))
+    # The inboard lead sweeps past the rear cheek. Preserve the circular land.
+    keep = 2 * (hypot(6.9, 8.75) - d.wire_diameter / 2 - 0.3)
+    notch = box((-15.5, 68.5, 71), (7, 15, 8)).cut(bore((0, 70, 81), "x", keep, 40))
+    return src.cut(*tools, notch).clean()
 
 
-def _fork(p, d, part, axis):
-    """Open-ended slot admits the centre screw. Three screws on each cheek."""
-    span = p.face_span + 2 * (d.gap + p.plate) + 2
-    shoulder = axis == "x"
-    slot = (span, 12, p.center_clearance) if shoulder else (p.center_clearance, span, 12)
-    opening = (0, 6, 0) if shoulder else (0, 0, 6)
-    r = p.pcd / 2
-    holes = [(0, -r, 0), (0, 0, r), (0, 0, -r)] if shoulder else [(0, 0, -r), (r, 0, 0), (-r, 0, 0)]
-    part = part.cut(box(opening, slot)).cut(bore((0, 0, 0), axis, p.center_clearance, span))
-    return part.cut(*(bore(c, axis, p.pass_hole, span) for c in holes)).clean()
-
-
-def _shoulder(p, d):
-    # Roll shaft at the origin. Slide the humerus in from the outside.
-    t = p.plate
-    half = p.face_span / 2 + d.gap + t
-    reach = d.arm_y - d.pitch_face
-    center = (0, -reach + t / 2, 0)
-    bridge = box(center, (2 * half, t, 19))
-    # Open the lower rear edge towards the roll connector. A tie fits the front slot.
-    bridge = bridge.cut(box((-9, center[1], -8), (8.5, t + 2, 7)))
-    bridge = bridge.cut(_rounded((11, center[1], 0), (2.6, t + 2, 6), 1, "Y"))
-    part = _flange(p, bridge, center, "y")
-    for x in (-half + t / 2, half - t / 2):
-        height = 18 if x < 0 else 19
-        cheek = box((x, -reach / 2, 0), (t, reach, height))
-        if x < 0:
-            # Inner roll connector sweeps past the lower edge of the rear cheek.
-            cheek = cheek.cut(_rounded((x, -7.8, -8), (t + 2, 9.6, 7.8), 1.4, "X"))
-        part = part.fuse(cheek, bore((x, 0, 0), "x", height, t))
-    return _fork(p, d, part, "x")
-
-
-def _humerus(p, d):
-    # Two perpendicular sets of ears join the tail holes of the two housings.
-    mid = -d.humerus / 2
-    web = d.humerus - 2 * (p.length - p.shaft_offset + d.gap)
-    if web < 1.6:
-        raise ValueError("The gap between arm motors leaves less than 1.6 mm for the web")
-    half = p.depth / 2 + d.gap + p.plate
-    outer = (2 * half, 2 * half, web)
-    part = _rounded((0, 0, mid), outer, 2.5)
-    part = part.cut(_rounded((0, 0, mid), (14, 14, web + 2), 3))
-    # Rear tie point for the short elbow-to-roll lead.
-    part = part.fuse(_rounded((-half - 1.5, 0, mid), (7, 11, web), 2))
-    part = part.cut(_rounded((-half - 2.5, 0, mid), (2.2, 6, web + 2), 0.9))
-    tail_hole = (p.length + p.bolt_span) / 2 - p.shaft_offset
-    dz = d.humerus / 2 - tail_hole
-    height = dz + 3.2
-    for sign in (-1, 1):
-        offset = sign * (half - p.plate / 2)
-        width = p.bolt_width + 6.4
-        top = _rounded((offset, 0, mid + height / 2), (p.plate, width, height), 2, "X")
-        bottom = _rounded((0, offset, mid - height / 2), (width, p.plate, height), 2, "Y")
-        part = part.fuse(top, bottom)
+def _humerus(src, p, d):
+    # Preserve the crosspiece. Offset just the lower mounting surfaces to
+    # centre the HD discs between the asymmetric cheeks of the original radius.
+    y = 70 + d.elbow_shift
+    tabs = [
+        box((0, edge + d.elbow_shift / 2 - 0.1, 51.5), (20, d.elbow_shift + 0.2, 5))
+        for edge in (58.5, 83.9)
+    ]
+    depth, width = p.depth + 2 * d.gap, p.width + 2 * d.gap
+    tail = p.length - p.shaft_offset
+    holes = [
+        box((0, 70, 85 - tail), (depth, width, 8)),
+        box((0, y, 25.5 + tail), (width, depth, 8)),
+    ]
+    row = (p.length + p.bolt_span) / 2 - p.shaft_offset
     for off in (-p.bolt_width / 2, p.bolt_width / 2):
-        part = part.cut(bore((0, off, mid + dz), "x", p.pass_hole, 2 * half + 2))
-        part = part.cut(bore((off, 0, mid - dz), "y", p.pass_hole, 2 * half + 2))
-    return part.clean()
+        holes.append(bore((0, 70 + off, 81 - row), "x", p.pass_hole, 32))
+        holes.append(bore((off, y, 29.5 + row), "y", p.pass_hole, 32))
+    return src.fuse(*tabs).cut(*holes).clean()
 
 
-def _forearm(p, d):
-    # YZ profile. Narrow the distal fork to clear the outside of the hip.
-    half = p.face_span / 2 + d.gap + p.plate
-    end = -d.forearm
-    width = 18
-    t = p.plate
-    grip = half - d.palm_offset
-    if not (2 * t < grip < half):
-        raise ValueError("Check palm width and forearm plate thickness")
-
-    def cheek(sign):
-        # Sweep only the inboard cheek out of the thigh's yaw envelope.
-        outer = sign * half
-        tip = d.palm_offset + sign * grip
-        edge = [(outer, 0), (outer, -13), (tip, end + 31), (tip, end + 4)]
-        section = edge + [(y - sign * t, z) for y, z in reversed(edge)]
-        wall = cq.Workplane("YZ", origin=(-width / 2, 0, 0)).polyline(section).close()
-        return wall.extrude(width).val().fuse(bore((0, outer - sign * t / 2, 0), "y", width, t))
-
-    palm = _rounded((0, d.palm_offset, end + 3), (width, 2 * grip, 6), 1.8)
-    part = palm.fuse(cheek(1), cheek(-1))
-    # The inward idler face carries the plugs. Keep the rear lead clear at full flexion.
-    inward = -half + t / 2
-    part = part.cut(box((0, inward, 8), (width + 2, t + 2, 8)))
-    part = part.cut(bore((-10, inward, -5.3), "y", 4.4, t + 2))
-    for low, high in ((end + 10, -39), (-35, -11)):
-        window = _rounded((0, 0, (low + high) / 2), (9, 2 * half + 2, high - low), 4, "Y")
-        part = part.cut(window)
-    return _fork(p, d, part, "y")
-
-
-def _head(p, d):
-    # Work in the head frame. The envelope centre is 4.5 mm ahead of the yaw axis.
-    length, width, h, t = d.head_length, d.head_width, d.head_height, d.shell
-    base = _rounded((4.5, 0, p.plate / 2), (length, width, p.plate), 9)
-    base = base.cut(_rounded((4.5, 0, p.plate / 2), (length - 6, width - 15, p.plate + 2), 6))
-    base = base.fuse(bore((0, 0, p.plate / 2), "z", 20, p.plate))
-    for x in (-4, 6):
-        base = base.fuse(box((x, 0, p.plate / 2), (4, width - 12, p.plate)))
-    base = _flange(p, base, (0, 0, p.plate / 2), "z")
-
-    def crown(inset):
-        body = cq.Workplane("XY").box(length - 2 * inset, width - 2 * inset, h - inset)
-        body = body.edges("|Z").fillet(9 - inset).edges(">Z").fillet(5 - inset)
-        return body.val().translate((4.5, 0, (h - inset) / 2))
-
-    shell = crown(0).cut(crown(t))
-    shell = shell.cut(box((4.5, 0, 0), (length + 2, width + 2, 2 * p.plate)))
-    for x in (-3, 12):
-        for sign in (-1, 1):
-            y = sign * (width / 2 - t - d.gap - 2.5)
-            ear = _rounded((x, y, p.plate + 2.8), (6, 5, 6.4), 0.8)
-            base = base.fuse(ear)
-        center = (x, 0, p.plate + 3)
-        shell = shell.cut(bore(center, "y", p.pass_hole, width + 2))
-        base = base.cut(bore(center, "y", d.pilot, width + 2))
-
-    # Pill-shaped eyes and a round-ended smile on the +X side.
-    face = 4.5 + length / 2 - t / 2
-    for eye in (-9.5, 9.5):
-        shell = shell.cut(_rounded((face, eye, 20.5), (t + 2, 5.2, 9), 2.5, "X"))
-    smile = (
-        cq.Workplane("YZ", origin=(face - t / 2 - 1, 0, 0))
-        .moveTo(-5, 13.5)
-        .threePointArc((0, 11.5), (5, 13.5))
-        .threePointArc((6, 12.5), (5, 11.5))
-        .threePointArc((0, 9.5), (-5, 11.5))
-        .threePointArc((-6, 12.5), (-5, 13.5))
-        .close()
-        .extrude(t + 2)
-    )
-    shell = shell.cut(smile.val())
-    for x, height in ((0, 8), (5, 13), (10, 8)):
-        shell = shell.cut(_rounded((x, 0, 18.5), (3, width + 2, height), 1.4, "Y"))
-    return base.clean(), shell.clean()
+def _radius(src, p, d):
+    # Replace the XL idle bearing recess with a flat driven face. Nothing is
+    # changed below the elbow pocket or on the tapered palm.
+    y = 70 + d.elbow_shift
+    hub = bore((0, 56, 29.5), "y", 8, 3)
+    tools = _ports(p, (0, y, 29.5), "y", 38)
+    half = p.face_span / 2 + d.gap
+    tools.append(box((0, y, 35), (20, 2 * half, 34)))
+    for side, depth in ((1, p.front_projection), (-1, p.rear_projection)):
+        reach = p.face_span / 2 + depth + 0.3
+        tools.append(box((0, y + side * (reach - 1), 34.5), (p.head_od + 0.45, 2, 10)))
+    return src.fuse(hub).cut(*tools).clean()
 
 
 def build(a, p, d=Params()):
-    elbow_z = d.shoulder_z - d.humerus
-    shoulder = _shoulder(p, d).translate((0, d.arm_y, d.shoulder_z))
-    bridge = _humerus(p, d).translate((0, d.arm_y, d.shoulder_z))
-    forearm = _forearm(p, d).translate((0, d.arm_y, elbow_z))
+    if (p.pcd, p.bolt_width, p.bolt_span, p.length, p.shaft_offset) != (12, 16, 30, 34, 9.5):
+        raise ValueError("Changing existing hole centres requires plugging the original holes")
+    if not (2.2 <= p.pass_hole <= 2.5 and 6 <= p.center_clearance <= 7):
+        raise ValueError("Check existing through holes and remaining material on the forks")
+    thin = 16.5 - abs(1 - d.elbow_shift) - p.face_span / 2
+    if thin - max(p.front_projection, p.rear_projection) - 0.3 < 0.65:
+        raise ValueError("Centre screw guide leaves too little material")
     for side, sign, out in (("left", 1, "y"), ("right", -1, "-y")):
         pitch, roll, elbow = (side + "_" + n for n in ("shoulder_pitch", "shoulder_roll", "elbow"))
-        a.motor(roll, (0, sign * d.arm_y, d.shoulder_z), "x", "-z", roll, shaft=pitch)
-        a.motor(elbow, (0, sign * d.arm_y, elbow_z), out, "z", roll)
-        # Straight cable stubs from the rear case face. The elbow ends this branch.
+        y = 70 + d.elbow_shift
+        a.motor(roll, (0, sign * 70, 81), "x", "-z", roll, shaft=pitch)
+        a.motor(elbow, (0, sign * y, 29.5), out, "z", roll)
         run = (p.depth + d.wire_length) / 2
-        for name, y in (("inner", -6.9), ("outer", 6.9)):
-            center = (-run, sign * (d.arm_y + y), d.shoulder_z - 8.75)
+        for name, offset in (("inner", -6.9), ("outer", 6.9)):
+            center = (-run, sign * (70 + offset), 81 - 8.75)
             a.ref(f"wire_{roll}_{name}", bore(center, "x", d.wire_diameter, d.wire_length), roll)
-        center = (-6.9, sign * (d.arm_y - run), elbow_z + 8.75)
+        center = (-6.9, sign * (y - run), 29.5 + 8.75)
         a.ref(f"wire_{elbow}", bore(center, "y", d.wire_diameter, d.wire_length), roll)
-        for name, part, link, up, note in (
-            ("shoulder", shoulder, pitch, out, "肩横滚双盘叉"),
-            ("humerus", bridge, roll, "z", "上臂十字连接座，桥下加支撑"),
-            ("forearm", forearm, elbow, "z", "前臂双盘叉，掌端贴床"),
+        for name, modify, link, up, note in (
+            (
+                "shoulder",
+                _shoulder,
+                pitch,
+                "-y" if sign > 0 else "y",
+                "原肩叉 · 飞特盘孔、导槽及出线",
+            ),
+            ("humerus", _humerus, roll, "z", "原上臂十字座 · 壳体配合面"),
+            ("radius", _radius, elbow, out, "原前臂 · 改双盘接口"),
         ):
-            a.add(
-                side + "_" + name, part if sign == 1 else part.mirror("XZ"), link, up=up, note=note
-            )
-    base, shell = _head(p, d)
-    neck = (d.head_x, 0, d.neck_z)
-    a.add("head_base", base.translate(neck), "head", note="头部舵盘座")
-    a.add("head_shell", shell.translate(neck), "head", up="-z", note="笑脸薄壳，头顶贴床")
+            key = side + "_" + name
+            part = solid(key)
+            if sign < 0:
+                part = part.mirror("XZ")
+            part = modify(part, p, d)
+            a.add(key, part if sign > 0 else part.mirror("XZ"), link, up=up, note=note)
+    # Keep the original head, including its four top access bores. Only the
+    # underside needs a blind pocket for the protruding HD centre screw.
+    holes = _ports(p, (NECK_X, 0, 127.5), "z", 4)
+    holes[0] = bore((NECK_X, 0, 126), "z", p.center_clearance, 2 * (p.front_projection + 0.3))
+    head = solid("head").cut(*holes)
+    a.add("head", head, "head", up="z", note="原装饰头 · 仅底座孔及中心帽避空")

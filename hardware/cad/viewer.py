@@ -1,4 +1,4 @@
-"""Write an offline assembly viewer. Only newly modelled parts are embedded."""
+"""Offline viewer of Microban-derived prints and hardware clearance envelopes."""
 
 import base64
 import json
@@ -11,16 +11,14 @@ from hardware.cad.check import transforms
 
 def color(name, part):
     if name.startswith("hd_"):
-        return (46, 61, 73)
+        return (50, 53, 60)
     if name.startswith(("drive_", "idler_")):
-        return (227, 158, 74)
+        return (83, 87, 94)
     if name in ("pollen_c1", "radxa_zero_3w"):
         return (21, 122, 97)
     if not part.up:
         return (174, 107, 55) if "harness" in name or name.startswith("wire_") else (84, 105, 120)
-    if name.endswith(("foot", "block", "hip", "humerus", "seat", "guard", "clamp")):
-        return (22, 150, 152)
-    return (213, 225, 234)
+    return (87, 91, 99)
 
 
 def preview(root, kit, meshes, chain, report):

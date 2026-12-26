@@ -1,304 +1,241 @@
-"""Parametric HD-1910 lower limbs. Origin is the torso, dimensions in mm."""
+"""Local HD-1910 cuts on the pinned Microban leg solids, in assembly mm."""
 
 from dataclasses import dataclass
-from itertools import product
-from math import isfinite, sqrt
+from math import degrees, sqrt
 
 import cadquery as cq
 
-from hardware.cad.common import bore, box, direction
+from hardware.cad.common import bore, box
+from hardware.cad.original import solid
+
+# Keep the STEP ordinate rather than the rounded URDF field at coplanar interfaces.
+HIP = (18.5, -21.4)
+KNEE = (23.5, -83.4)
+ANKLE = (15.5, -144.613057907)
 
 
 @dataclass(frozen=True)
 class Params:
-    spacing: float = 72.0
-    hip_z: float = -21.4
-    hip_x: float = 18.5
-    roll_x: float = -23.5  # Along the X hinge, clear of the vertical yaw fasteners.
-    knee_z: float = -83.4
-    knee_x: float = 23.5
-    ankle_z: float = -144.6131
-    ankle_x: float = 15.5
-    sole_bias: float = 3.5
-    pad_diameter: float = 19.0
-    web: float = 14.0
-    sink: float = 3.9
-    tie: float = 2.6
-    brace: float = 4.0
-    tie_height: float = 32.5
-    cable_lift: float = 3.5  # Integral annular idler standoff, not a separate washer.
+    roll_shift: float = 2.6  # Move only the rear mount along its axis.
+    nut_flats: float = 4.2
+    case_gap: float = 0.1
+    wire_diameter: float = 3
 
-    def check(self, p):
-        if not all(isfinite(v) for v in vars(self).values()):
-            raise ValueError("腿部尺寸必须是有限数")
-        if not 0 < self.cable_lift <= 4:
-            raise ValueError("复核从动盘隔台与螺钉啮合")
-        if not (self.ankle_z < self.knee_z < self.hip_z < 0 and self.spacing > p.sole_width):
-            raise ValueError("足距或腿部轴线顺序异常")
-        if not (p.depth + 2 * p.plate < p.face_span and p.pass_hole < self.sink < p.bolt_width):
-            raise ValueError("壳体夹耳或沉头超出安装空间")
-        if max(p.front_projection, p.rear_projection) + 1.2 >= p.plate:
-            raise ValueError("中心螺钉导槽会削弱叉板，复核凸出量与板厚")
-        if self.roll_x + p.face_span / 2 + p.plate + p.pcd / sqrt(8) + self.sink / 2 >= 0:
-            raise ValueError("髋横滚叉会挡住偏航舵盘紧固件")
-        if (
-            p.roll_offset + p.face_span / 2 + p.plate + self.cable_lift + self.sole_bias
-            <= p.sole_length / 2
-        ):
-            raise ValueError("后跟支撑已落入足底，需改为直撑")
+    def __post_init__(self):
+        if not (2.0 <= self.roll_shift <= 3.5 and 3.6 <= self.nut_flats <= 4.5):
+            raise ValueError("Check HD passive disc and front pivot nut clearance")
+        if not (0 <= self.case_gap <= 0.25 and 0 < self.wire_diameter <= 3.2):
+            raise ValueError("Check shell fit and connector exit")
 
 
-def rounded(center, size, axis, radius):
-    return cq.Workplane(obj=box(center, size)).edges("|" + axis.upper()).fillet(radius).val()
+def _extend(part, x, shift):
+    """Move the rear end, extruding its original section, including the chamfers."""
+    mid = part.Center()
+    rear = part.intersect(box((x - 50, mid.y, mid.z), (100, 100, 100)))
+    (section,) = [
+        f for f in rear.Faces() if abs(f.Center().x - x) < 1e-5 and f.normalAt().x > 0.9999
+    ]
+    delta = (-shift, 0, 0)
+    addition = cq.Solid.extrudeLinear(section.outerWire(), section.innerWires(), delta)
+    return part.cut(rear).fuse(rear.translate(delta), addition).clean()
 
 
-def panel(y, thickness, outline):
-    return (
-        cq.Workplane("XZ", origin=(0, y + thickness / 2, 0))
-        .polyline(outline)
-        .close()
-        .extrude(thickness)
+def _case(x, y, z, tail, p, d, roll=False):
+    # Remove the original XL corner chamfers where the rectangular HD housing seats.
+    width, depth = p.width + 2 * d.case_gap, p.depth + 2 * d.case_gap
+    size = (depth, width) if roll else (width, depth)
+    return box((x, y, z + tail * (p.length / 2 - p.shaft_offset)), (*size, p.length))
+
+
+def _block(part, x, y, z, tail, p, d):
+    rx = x - 24 - d.roll_shift
+    part = _extend(part, x - 32, d.roll_shift)
+    # Retain the original independent front bearing. The original long screw runs
+    # into the XL case. A captive thin nut here keeps the new screw outside the HD.
+    front = x + 10
+    nut = (
+        cq.Workplane("YZ", origin=(front - 0.1, y, z))
+        .polygon(6, 2 * d.nut_flats / sqrt(3))
+        .extrude(1.4)
         .val()
     )
-
-
-def tapers(center, axis, p, d):
-    """Through bore and a 90 degree recess for a measured flush head."""
-    u = direction(axis)
-    depth = (d.sink - p.pass_hole) / 2
-    return [
-        bore(center, axis, p.pass_hole, p.plate + 2),
-        cq.Solid.makeCone(
-            d.sink / 2 + 0.1,
-            p.pass_hole / 2,
-            depth + 0.1,
-            tuple(center + u * (p.plate / 2 + 0.1)),
-            tuple(-u),
-        ),
+    tools = [
+        _case(x, y, z, tail, p, d),
+        _case(rx, y, z, tail, p, d, roll=True),
+        nut,
+        bore((front + 3.25, y, z), "x", 5, 2.4),
     ]
+    for off in (-p.bolt_width / 2, p.bolt_width / 2):
+        row = z + tail * ((p.length + p.bolt_span) / 2 - p.shaft_offset)
+        tools.append(bore((rx - 12.75, y + off, row), "x", p.pass_hole, 3))
+        tools.append(bore((x + off, y, row), "y", p.pass_hole, 30))
+    return part.cut(*tools).clean()
 
 
-def face_holes(center, axis, p, insertion=0, sign=1, lift=0):
-    """Four diagonal PCD fasteners. Optional blind track admits the centre screw."""
-    x, y, z = center
-    mid = center - direction(axis) * sign * lift / 2
-    holes = [bore(mid, axis, p.center_clearance, p.plate + lift + 2)]
-    r = p.pcd / sqrt(8)
-    for a, b in product((-r, r), repeat=2):
-        shift = {"x": (0, a, b), "y": (a, 0, b), "z": (a, b, 0)}[axis]
-        pos = tuple(u + v for u, v in zip(mid, shift, strict=True))
-        holes.append(bore(pos, axis, p.pass_hole, p.plate + lift + 2))
-    if insertion:
-        depth = max(p.front_projection, p.rear_projection) + 0.3
-        start = direction(axis) * sign * ((p.plate - depth) / 2 + lift)
-        width = p.head_od + 0.45
-        sizes = (depth + 0.2, width, 12) if axis == "x" else (width, depth + 0.2, 12)
-        holes.append(box((x, y, z + insertion * 6) - start, sizes))
+def _spacer(part, x, y, z, tail, p, d):
+    # The two locating pins for the XL recesses cannot enter HD case holes.
+    # Use flush fasteners and clear the additional rotating idler.
+    sx = x - 12.5 - d.roll_shift
+    part = _extend(part, x - 11.5, d.roll_shift)
+    tools = [bore((sx, y, z), "x", p.disc_diameter + 0.6, 6.6)]
+    for off in (-p.bolt_width / 2, p.bolt_width / 2):
+        row = z - tail * 7.5
+        tools.append(bore((sx + 1, y + off, row), "x", p.pass_hole, 10))
+        tools.append(bore((x - 10.6, y + off, row), "x", 3.3, 1.6))
+    return part.cut(*tools).clean()
+
+
+def _disc(x, y, z, axis, span, p):
+    holes = [bore((x, y, z), axis, p.center_clearance, span)]
+    for v in (-p.pcd / 2, p.pcd / 2):
+        if axis != "x":
+            holes.append(bore((x + v, y, z), axis, p.pass_hole, span))
+        if axis != "y":
+            holes.append(bore((x, y + v, z), axis, p.pass_hole, span))
+        if axis != "z":
+            holes.append(bore((x, y, z + v), axis, p.pass_hole, span))
     return holes
 
 
-def cheek_offset(p, d, sign):
-    return sign * ((p.face_span + p.plate) / 2 + (d.cable_lift if sign < 0 else 0))
-
-
-def hub(arms, tools, center, axis, p, d, sign, entry):
-    """Offset the passive cheek locally so leads can exit around the original disc."""
-    arms.append(bore(center, axis, d.pad_diameter, p.plate))
-    lift = d.cable_lift if sign < 0 else 0
-    if lift:
-        mid = center + direction(axis) * (p.plate + lift) / 2
-        arms.append(bore(mid, axis, p.disc_diameter, lift))
-    tools.extend(face_holes(center, axis, p, entry, sign, lift))
-
-
-def yaw_cradle(p, d):
-    """Fork open below. The yaw horn attaches before fitting the roll housing."""
-    t, x, z = p.plate, d.roll_x, d.hip_z
-    left, right = x - p.face_span / 2 - t - d.cable_lift, d.pad_diameter / 2
-    plate = rounded(((left + right) / 2, 0, -t / 2), (right - left, d.pad_diameter, t), "z", 2)
-    tools = face_holes((0, 0, -t / 2), "z", p)
-    arms = []
-    for sign in (-1, 1):
-        xc = x + cheek_offset(p, d, sign)
-        arms.append(box((xc, 0, z / 2), (t, d.web, -z)))
-        root = xc - sign * t / 2
-        arms.append(
-            panel(0, d.web, [(root, -t), (root, -t - d.brace), (root - sign * d.brace, -t)])
-        )
-        hub(arms, tools, (xc, 0, z), "x", p, d, sign, -1)
-    for off in (-4.5, 4.5):
-        tools.append(box((x, off, 0), (12, d.tie, 3 * t)))
-    return plate.fuse(*arms).cut(*tools).clean()
-
-
-def double_block(p, d, pitch, roll, z, tail):
-    """Paired housings fastened at the long-end holes from both sides."""
-    t = p.plate
-    end = p.length - p.shaft_offset
-    case = p.depth / 2
-    row = (p.length + p.bolt_span) / 2 - p.shaft_offset
-    start, stop = roll - case - t, pitch + p.width / 2 + 1.5
-    plate = box(
-        ((start + stop) / 2, 0, z + tail * (end + t / 2)), (stop - start, p.depth + 2 * t, t)
-    )
-    ears, tools = [], []
-    for sign in (-1, 1):
-        y = sign * (case + t / 2)
-        h = z + tail * (end - 3.5)
-        ears.append(box((pitch, y, h), (p.width + 3, t, 7)))
-        ears.append(box((roll + y, 0, h), (t, p.width + 3, 7)))
-        # Stiffen the unsupported span, keeping the axial driver path at +/-8 mm open.
-        lo, hi = roll + case + t, pitch - p.width / 2 - 1.5
-        ears.append(
-            box(
-                ((lo + hi) / 2, sign * (case + 0.25), z + tail * (end - d.brace / 2)),
-                (hi - lo, t, d.brace),
-            )
-        )
-        for u in (-p.bolt_width / 2, p.bolt_width / 2):
-            tools.extend(tapers((pitch + u, y, z + tail * row), "y" if sign > 0 else "-y", p, d))
-            tools.extend(tapers((roll + y, u, z + tail * row), "x" if sign > 0 else "-x", p, d))
-        tools.append(box((pitch, 5.2 * sign, z + tail * end), (12, 4.4, 3 * t)))
-        tools.append(box((roll + sign * 5.2, 0, z + tail * end), (4.4, 12, 3 * t)))
-    tools.append(box(((pitch + roll) / 2, 0, z + tail * end), (d.tie, 12, 3 * t)))
-    return plate.fuse(*ears).cut(*tools).clean()
-
-
-def femur(p, d, sign):
-    """Hip fork transitions inward onto the four knee housing holes."""
-    t, a = p.plate, d.web / 2
-    x, z = d.hip_x, d.hip_z
-    k, h = d.knee_x, d.knee_z
-    upper, lower = abs(cheek_offset(p, d, sign)), (p.depth + t) / 2
-    wide = p.width + 4
-    top = h + p.length - p.shaft_offset + 1.5
-    bottom = h - p.shaft_offset - 2.5
-    bend = top + 7
-    pad = rounded((k, sign * lower, (top + bottom) / 2), (wide, t, top - bottom), "y", 2)
-    tools = [bore((k, sign * lower, h), "y", p.disc_diameter + 1.2, t + 2)]
-    for u, v in product((-1, 1), repeat=2):
-        center = (
-            k + u * p.bolt_width / 2,
-            sign * lower,
-            h + p.length / 2 - p.shaft_offset + v * p.bolt_span / 2,
-        )
-        tools.extend(tapers(center, "y" if sign > 0 else "-y", p, d))
-    hubs = []
-    hub(hubs, tools, (x, sign * upper, z), "y", p, d, sign, 0)
-    if sign < 0:
-        # STEP recesses are at x=+/-[5.1,8.7], 4.85-12.65 from the spindle.
-        for dx in (-6.9, 6.9):
-            tools.append(rounded((k + dx, -lower, h + 8.75), (5, t + 2, 9.2), "y", 0.7))
-    bar = box((x, sign * upper, (z + bend) / 2), (2 * a, t, z - bend))
-    path = [
-        (sign * (u + w), v)
-        for u, v, w in (
-            (upper, bend, t / 2),
-            (upper, bend, -t / 2),
-            (lower, top, -t / 2),
-            (lower, top, t / 2),
-        )
+def _fork(part, x, y, z, tail, p, d):
+    # Keep the entire sole / pelvis face and front cheeks. Shift only the rear tab.
+    face = x - 38.5 - d.roll_shift
+    mid = face - 1.5 + d.roll_shift / 2
+    width = 3 + d.roll_shift
+    lip = box((mid, y, z - tail * 7.5), (width, 18, 15))
+    hub = bore((mid, y, z), "x", 18, width)
+    tools = [
+        box((face + width / 2, y, z + tail * 3), (width, 20, 25)),
+        box(
+            (face - p.front_projection / 2, y, z + tail * 6),
+            (p.front_projection + 0.6, p.head_od + 0.45, 12),
+        ),
+        *_disc(face - 1.5, y, z, "x", 4, p),
     ]
-    jog = cq.Workplane("YZ", origin=(x - a, 0, 0)).polyline(path).close().extrude(2 * a).val()
-    for dz in (13, 23):
-        tools.append(box((x, sign * upper, z - dz), (7, t + 2, d.tie)))
-    tools.append(box((k, sign * lower, h + 16.5), (9, t + 2, d.tie)))
-    return pad.fuse(bar, *hubs, jog).cut(*tools).clean()
+    if tail < 0:
+        tools.extend(_disc(0, y, -1.5, "z", 4, p))
+        # The square HD pitch case grazes the original crown at +/-0.5 rad.
+        # Relieve just the two corners, without trimming the bearing surface.
+        for side in (-1, 1):
+            corner = box((x + 9.5, y + side * 10.75, z + 8.75), (1.5, 2, 2))
+            tools.append(corner.rotate((0, y, z), (1, y, z), side * degrees(0.5)))
+    return part.fuse(lip, hub).cut(*tools).clean()
 
 
-def tibia(p, d):
-    """Double-sided knee-to-ankle fork with a transverse tie and centre reliefs."""
-    x, z = d.knee_x, d.knee_z
-    a, b = d.ankle_x, d.ankle_z
-    t, w = p.plate, d.web / 2
-    span = p.face_span + t + d.cable_lift
-    cross = (a + 5.5, -d.cable_lift / 2, b + d.tie_height)
-    tie = box(cross, (8, span, t + 0.4))
-    tools = [box(cross, (d.tie, 9, t + 3))]
-    arms = []
-    for sign in (-1, 1):
-        y = cheek_offset(p, d, sign)
-        arms.append(panel(y, t, [(x - w, z), (x + w, z), (a + w, b), (a - w, b)]))
-        for xx, zz, entry in ((x, z, 1), (a, b, -1)):
-            hub(arms, tools, (xx, y, zz), "y", p, d, sign, entry)
-        for dz in (15, 24, 41, 50):
-            mid = a + (x - a) * dz / (z - b)
-            tools.append(box((mid, y, b + dz), (7, t + 2, d.tie)))
-    return tie.fuse(*arms).cut(*tools).clean()
+def _cheeks(x, y, z, entry, p):
+    """Blind tracks for the two central screw heads, preserving the countersinks."""
+    holes = _disc(x, y, z, "y", 40, p)
+    for sign, tip in ((1, p.front_projection), (-1, p.rear_projection)):
+        reach = p.face_span / 2 + tip + 0.25
+        holes.append(box((x, y + sign * (reach - 1), z + entry * 6), (p.head_od + 0.45, 2, 12)))
+    return holes
 
 
-def foot(p, d):
-    """Flat original contact rectangle plus raised rear support for the second horn."""
-    t, z = p.plate, d.ankle_z
-    roll = d.ankle_x - p.roll_offset
-    sole = d.ankle_x + d.sole_bias
-    bottom = z - p.sole_depth
-    heel = sole - p.sole_length / 2
-    rear = roll - p.face_span / 2 - t - d.cable_lift
-    rise = heel - rear
-    floor = rounded((sole, 0, bottom + t / 2), (p.sole_length, p.sole_width, t), "z", 4)
-    slope = panel(
-        0,
-        d.web,
-        [
-            (rear, bottom + rise),
-            (heel, bottom),
-            (heel + t, bottom + t),
-            (rear + t, bottom + rise + t),
-        ],
-    )
-    ribs, tools = [slope], []
-    for x, sign in ((roll + p.face_span / 2, -1), (roll + p.face_span / 2 + t, 1)):
-        ribs.append(
-            panel(
-                0,
-                d.web,
-                [(x, bottom + t), (x + sign * d.brace, bottom + t), (x, bottom + t + d.brace)],
-            )
-        )
-    for sign in (-1, 1):
-        xc = roll + cheek_offset(p, d, sign)
-        start = bottom + (rise if sign < 0 else t)
-        ribs.append(box((xc, 0, (z + start) / 2), (t, d.web, z - start)))
-        hub(ribs, tools, (xc, 0, z), "x", p, d, sign, 1)
-        y = sign * (p.sole_width / 2 - 4.5)
-        ribs.append(rounded((sole, y, bottom + t + 0.75), (p.sole_length - 9, 3, 1.5), "z", 1.4))
-        for offset in (-20, 20):
-            tools.append(box((sole + offset, y * 0.72, bottom + t / 2), (12, d.tie, 3 * t)))
-    return floor.fuse(*ribs).cut(*tools).clean()
+def _port(x, y, z, tail):
+    """Local lead window on the inboard cheek, leaving the circular boss intact."""
+    boss = bore((x, y, z), "y", 18.6, 40)
+    main = box((x - tail * 6.5, y - 16, z + tail * 8.5), (10.5, 8, 9))
+    second = box((x + tail * 3.25, y - 16, z + tail * 10.5), (3.3, 8, 5))
+    return main.cut(boss), second.cut(boss)
+
+
+def _femur(part, y, p):
+    x, z = HIP
+    k, h = KNEE
+    return part.cut(
+        *_cheeks(x, y, z, 1, p),
+        *_cheeks(k, y, h, -1, p),
+        *_port(x, y, z, -1),
+        box((k + 11.1, y - 16, h - 2.8), (5.2, 8, 4.4)).cut(bore((k, y, h), "y", 18.6, 40)),
+    ).clean()
+
+
+def _tibia(part, y, p, d):
+    x, z = ANKLE
+    k, h = KNEE
+    tools = [_case(k, y, h, -1, p, d), *_cheeks(x, y, z, -1, p), *_port(x, y, z, 1)]
+    for off in (-p.bolt_width / 2, p.bolt_width / 2):
+        tools.append(bore((k + off, y, h - 22.5), "y", p.pass_hole, 31))
+    return part.cut(*tools).clean()
 
 
 def build(a, p, d=Params()):
-    """Both sides use the same physical fixtures. Mirror the inner/outer plate labels."""
-    d.check(p)
-    hip = yaw_cradle(p, d)
-    upper = double_block(p, d, d.hip_x, d.roll_x, d.hip_z, -1)
-    plates = [femur(p, d, sign) for sign in (-1, 1)]
-    shin = tibia(p, d)
-    roll = d.ankle_x - p.roll_offset
-    lower = double_block(p, d, d.ankle_x, roll, d.ankle_z, 1)
-    sole = foot(p, d)
-    for side, sign in (("left_", 1), ("right_", -1)):
-        y = sign * d.spacing / 2
+    if (
+        p.pcd,
+        p.bolt_span,
+        p.bolt_width,
+        p.width,
+        p.depth,
+        p.face_span,
+        p.length,
+        p.shaft_offset,
+    ) != (12, 30, 16, 20, 23, 29, 34, 9.5):
+        raise ValueError("Leg seats require the HD-1910 case and PCD 12 hole centres")
+    for side, sign, out in (("left_", 1, "y"), ("right_", -1, "-y")):
+        y = 36 * sign
         yaw, hr, hp, knee, ap, ar = [
-            side + name
-            for name in ("hip_yaw", "hip_roll", "hip_pitch", "knee", "ankle_pitch", "ankle_roll")
+            side + n
+            for n in ("hip_yaw", "hip_roll", "hip_pitch", "knee", "ankle_pitch", "ankle_roll")
         ]
-        outward = "y" if sign > 0 else "-y"
-        a.motor(hr, (d.roll_x, y, d.hip_z), "x", "-z", hr, shaft=yaw)
-        a.motor(hp, (d.hip_x, y, d.hip_z), outward, "-z", hr)
-        a.motor(knee, (d.knee_x, y, d.knee_z), outward, "z", hp)
-        a.motor(ap, (d.ankle_x, y, d.ankle_z), outward, "z", ap, shaft=knee)
-        a.motor(ar, (roll, y, d.ankle_z), "x", "z", ap)
-        for suffix, shape, link, up, note in (
-            ("yaw_cradle", hip, yaw, "-z", "髋偏航盘至横滚双叉"),
-            ("hip_block", upper, hr, "z", "双髋舵机下桥"),
-            ("femur_inner", plates[0], hp, "y" if sign > 0 else "-y", "大腿内夹板"),
-            ("femur_outer", plates[1], hp, "-y" if sign > 0 else "y", "大腿外夹板"),
-            ("tibia", shin, knee, "y", "小腿双叉与横撑"),
-            ("ankle_block", lower, ap, "-z", "双踝舵机上桥"),
-            ("foot", sole, ar, "z", "带抬高后跟的足底"),
+        a.motor(knee, (KNEE[0], y, KNEE[1]), out, "-z", knee, shaft=hp)
+        for name, link, up, change, note in (
+            ("femur", hp, out, lambda s: _femur(s, 36, p), "原大腿 · 双盘导槽与出线"),
+            ("tibia", knee, out, lambda s: _tibia(s, 36, p, d), "原小腿 · 膝壳座、踝盘导槽与出线"),
         ):
-            if sign < 0:
-                shape = shape.mirror("XZ")
-            a.add(side + suffix, shape.translate((0, y, 0)), link, up=up, note=note)
+            src = solid(side + name)
+            shape = change(src if sign > 0 else src.mirror("XZ"))
+            a.add(side + name, shape if sign > 0 else shape.mirror("XZ"), link, up=up, note=note)
+        for name, (x, z), tail, pitch, roll, block_link, fork_link in (
+            ("hip", HIP, -1, hp, hr, hr, yaw),
+            ("ankle", ANKLE, 1, ap, ar, ap, ar),
+        ):
+            prefix = side + name + "_"
+            rx = x - 24 - d.roll_shift
+            along = "-z" if tail < 0 else "z"
+            a.motor(roll, (rx, y, z), "-x", along, block_link, shaft=fork_link)
+            a.motor(pitch, (x, y, z), out, along, block_link, shaft=hp if tail < 0 else knee)
+            args = x, y, z, tail, p, d
+            fork = side + ("hip" if tail < 0 else "foot")
+            block = prefix + "dbl_block"
+            spacer = prefix + "spacer"
+            a.add(
+                fork,
+                _fork(solid(fork), *args),
+                fork_link,
+                up="z",
+                note="原髋叉 · 后耳移位" if tail < 0 else "原足底 · 后耳移位",
+            )
+            a.add(
+                block,
+                _block(solid(block), *args),
+                block_link,
+                up="z" if tail < 0 else "-z",
+                note="原双机座 · 横滚轴向调位",
+            )
+            a.add(
+                spacer,
+                _spacer(solid(spacer), *args),
+                block_link,
+                up="-x",
+                note="原隔片 · 从动盘避空",
+            )
+            for suffix, link, label in (
+                ("idle_horn", fork_link, "原前端独立轴套盘"),
+                ("idle_cap", block_link, "原前端轴套盖"),
+            ):
+                a.add(prefix + suffix, solid(prefix + suffix), link, up="-x", note=label)
+            leads = [
+                bore((rx + 13.9, y + off, z + tail * 8.75), "x", d.wire_diameter, 4.8)
+                for off in (-6.9, 6.9)
+            ]
+            a.ref("wire_" + roll, cq.Compound.makeCompound(leads), block_link)
+        for key, (x, z), tail, link in (
+            (hp, HIP, -1, hr),
+            (knee, KNEE, -1, knee),
+            (ap, ANKLE, 1, ap),
+        ):
+            leads = [
+                bore((x + off, y - sign * 15.5, z + tail * 8.75), "y", d.wire_diameter, 8)
+                for off in (-6.9, 6.9)
+            ]
+            a.ref("wire_" + key, cq.Compound.makeCompound(leads), link)

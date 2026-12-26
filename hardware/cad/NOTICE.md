@@ -8,4 +8,4 @@
 4. 解压后查看 [腿脚](../../docs/cad-legs.md)、[躯干](../../docs/cad-torso.md)、[双臂与头部](../../docs/cad-upper.md) 的装配顺序。
 5. 可编辑源与装配说明见 [microban-zero](https://github.com/Jocs/microban-zero/tree/main/hardware/print)。零件和量规按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 分享。保留署名、变更说明与同许可，商业用途需另获许可。
 
-基于 [Rhoban Microban](https://github.com/Rhoban/microban/tree/d0a128d180ecfce69eaaf31b295a0fce31280bfd/cad)，© 2026 Marc Duclusaud。microban-zero 保留关节轴线和比例，为飞特 HD-1910-C001、Radxa ZERO 3W、Pollen C1 重新绘制承力结构、夹座、外壳及参考包络。没有分发第三方舵机或电路板的原始 CAD。配套代码沿用项目 GPLv3。
+基于 [Rhoban Microban](https://github.com/Rhoban/microban/tree/d0a128d180ecfce69eaaf31b295a0fce31280bfd/cad)，© 2026 Marc Duclusaud。microban-zero 从原装配 STEP 提取打印件，保留原关节轴线、头壳、胸壳与四肢轮廓。仅按 HD-1910-C001 双盘、壳座、紧固件、线束和 Radxa ZERO 3W、Pollen C1 的装配需要局部修改。装配坐标下原件与改件的网格交集体积见 `inspection.json` 的 `original_parts`。没有分发第三方舵机或电路板的原始 CAD。配套代码沿用项目 GPLv3。
