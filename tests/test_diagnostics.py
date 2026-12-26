@@ -1,14 +1,16 @@
 """Byte-level offline checks. No serial paths or I²C devices opened."""
 
 import argparse
+import hashlib
 import json
 import struct
 
 import numpy as np
 import pytest
+from PIL import Image
 
 import mb.diagnostics as cli
-from mb.diagnostics import calibration, fixtures, imu, shadow
+from mb.diagnostics import calibration, fixtures, hat, imu, shadow
 from mb.diagnostics import feetech as ft
 from mb.joints import JOINTS, ROOT
 
@@ -19,7 +21,8 @@ def synthetic():
     record.update(
         calibration_version="synthetic-test",
         source="measured",
-        hat_revision="fake",
+        bus="/dev/i2c-3",
+        port="/dev/ttyS2",
         sync_read_verified=True,
     )
     record["imu"].update(
@@ -51,11 +54,53 @@ def synthetic():
     return record
 
 
-def test_template_and_scope():
+@pytest.fixture
+def calibrated(tmp_path, monkeypatch):
+    """Bind the simulated revision, photos and identity to a temporary profile."""
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / "hat"
+    root.mkdir()
+    (root / "bom.csv").write_bytes(b"synthetic")
+    monkeypatch.setattr(hat, "C1_BOM", hashlib.sha256(b"synthetic").hexdigest())
+    Image.new("RGB", (10, 10)).save(root / "fixture.png")
+    board = dict(
+        hat.TEMPLATE,
+        unit="fixture-C1",
+        operator="fixture",
+        silkscreen="ASE01187-C1",
+        board_photo="fixture.png",
+        u11_photo="fixture.png",
+        u11_first_line="365",
+        bom_file="bom.csv",
+        bom_u11="BMI088",
+        route="fixture",
+        sda_pin=3,
+        scl_pin=5,
+        bus="/dev/i2c-3",
+        logic_only=True,
+        routing_verified=True,
+        external_imus_disconnected=True,
+    )
+    path = root / "board.json"
+    hat.save_new(path, board)
+    evidence = root / "id.json"
+    hat.save_new(evidence, hat.read(hat.bind(path, board), I2C()))
+    cfg = synthetic()
+    cfg.update(
+        hat_unit=board["unit"],
+        hat_board="hat/board.json",
+        hat_evidence="hat/id.json",
+        hat_evidence_sha256=hashlib.sha256(evidence.read_bytes()).hexdigest(),
+    )
+    return cfg
+
+
+def test_template_and_scope(calibrated):
     template = cli.load(ROOT / "configs/calibration.template.json")
     assert template == calibration.template()
     assert calibration.audit(template)["issues"]
-    cfg = synthetic()
+    assert template["hat_revision"] == hat.C1 and template["hat_unit"] is None
+    cfg = calibrated
     assert calibration.audit(cfg)["whole_body_audit"]
     cfg["joints"]["head"]["id"] = None
     for scope, n in (("left_ankle", 2), ("left_leg", 6), ("legs", 12)):
@@ -84,14 +129,14 @@ def test_template_and_scope():
         ("model", "XL330"),
     ],
 )
-def test_unsafe_joint_rejected(key, value):
-    cfg = synthetic()
+def test_unsafe_joint_rejected(key, value, calibrated):
+    cfg = calibrated
     cfg["joints"]["left_knee"][key] = value
     assert calibration.audit(cfg)["issues"][0].startswith("left_knee")
 
 
-def test_matrix_reflection_and_duplicate_keys(tmp_path):
-    cfg = synthetic()
+def test_matrix_reflection_and_duplicate_keys(tmp_path, calibrated):
+    cfg = calibrated
     cfg["imu"]["rotation_body_from_imu"][0][0] = -1
     assert calibration.audit(cfg)["issues"]
     path = tmp_path / "duplicate.json"
@@ -300,14 +345,14 @@ class FixturePolicy:
         return np.full(18, -0.5)
 
 
-def test_shadow_wire_and_timing(monkeypatch):
+def test_shadow_wire_and_timing(monkeypatch, calibrated):
     clock = Clock()
     monkeypatch.setattr(shadow, "time", clock)
     monkeypatch.setattr(imu, "time", clock)
     i2c, serial = I2C(), Serial()
     packets, rows = [], []
     bus = ft.ReadBus(serial, packets.append)
-    shadow.run(synthetic(), FixturePolicy(), bus, i2c, 3, rows.append)
+    shadow.run(calibrated, FixturePolicy(), bus, i2c, 3, rows.append)
     assert len(rows) == 3 and not i2c.writes
     assert len(packets) == 19 * 3 + 3
     assert all(p[4] == 2 for p in serial.tx[:-3])
@@ -321,7 +366,7 @@ def test_shadow_wire_and_timing(monkeypatch):
     assert rows[0]["target_rad"][0] == pytest.approx(-0.01)
     i2c.reg[imu.ACC, 3] = 0
     with pytest.raises(TimeoutError):
-        shadow.run(synthetic(), FixturePolicy(), bus, i2c, 1, rows.append)
+        shadow.run(calibrated, FixturePolicy(), bus, i2c, 1, rows.append)
     assert len(rows) == 3
 
 
@@ -337,7 +382,7 @@ def test_shadow_wire_and_timing(monkeypatch):
         ("current", 0x8064),
     ],
 )
-def test_shadow_aborts(monkeypatch, field, value):
+def test_shadow_aborts(monkeypatch, field, value, calibrated):
     clock = Clock()
     monkeypatch.setattr(shadow, "time", clock)
     monkeypatch.setattr(imu, "time", clock)
@@ -345,11 +390,11 @@ def test_shadow_aborts(monkeypatch, field, value):
     setattr(serial, field, value)
     bus = ft.ReadBus(serial, lambda _: None)
     with pytest.raises(ValueError):
-        shadow.run(synthetic(), FixturePolicy(), bus, I2C(), 1, pytest.fail)
+        shadow.run(calibrated, FixturePolicy(), bus, I2C(), 1, pytest.fail)
     policy = FixturePolicy()
     policy.kind = "MOCK"
     with pytest.raises(ValueError):
-        shadow.check_profile(synthetic(), policy)
+        shadow.check_profile(calibrated, policy)
 
 
 def invoke(args):
@@ -366,6 +411,7 @@ def test_incomplete_commands_do_not_open_devices(monkeypatch, capsys):
         "imu",
         "imu probe",
         "imu bench --bus /dev/i2c-3",
+        "imu bench --bus /dev/i2c-3 --driver bmi088",
         "bus inspect --ids 1",
         "calibrate audit",
         "shadow --policy fake",
@@ -409,7 +455,7 @@ def test_six_faces_validation(tmp_path):
     assert not fixtures.verify(tmp_path)["within_budget"]
 
 
-def test_cli_capture_and_summary(monkeypatch, tmp_path, capsys):
+def test_cli_capture_and_summary(monkeypatch, tmp_path, capsys, calibrated):
     from contextlib import nullcontext
 
     clock = Clock()
@@ -427,9 +473,13 @@ def test_cli_capture_and_summary(monkeypatch, tmp_path, capsys):
                 "imu",
                 "bench",
                 "--bus",
-                "test",
+                calibrated["bus"],
                 "--driver",
                 "bmi088",
+                "--board",
+                calibrated["hat_board"],
+                "--evidence",
+                calibrated["hat_evidence"],
                 "--seconds",
                 ".04",
                 "--output",
@@ -439,6 +489,7 @@ def test_cli_capture_and_summary(monkeypatch, tmp_path, capsys):
         == 0
     )
     stats = json.loads(capsys.readouterr().out)
+    assert stats["expected"]["hat"]["binding"]["record"]["board"] == hat.C1
     assert stats["actual"]["samples"] == len(out.read_text().splitlines())
     assert stats["result"] == "CAPTURED"
     assert {(d, r) for d, r, _ in i2c.writes} == {(d, r) for d, r, _, _ in imu.SETTINGS}
@@ -489,3 +540,51 @@ def test_passive_trace():
     ):
         with pytest.raises(ValueError):
             cli.trace.analyse(stream)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("hat_revision", "Pollen RPI_Robot_HAT D1"),
+        ("hat_revision", hat.JOY),
+        ("hat_unit", "other"),
+        ("hat_evidence_sha256", "0" * 64),
+        ("hat_board", "../board.json"),
+        ("hat_evidence", None),
+        ("bus", None),
+        ("bus", "/dev/i2c-4"),
+    ],
+)
+def test_shadow_profile_rejects_hat_mismatch(calibrated, key, value):
+    calibrated[key] = value
+    result = calibration.audit(calibrated)
+    assert not result["whole_body_audit"] and result["issues"][0].startswith("hat:")
+    with pytest.raises(ValueError):
+        shadow.check_profile(calibrated, FixturePolicy())
+
+
+def test_shadow_checks_files_before_hardware(monkeypatch, tmp_path, calibrated):
+    from mb import policy
+
+    path = tmp_path / "robot.json"
+    path.write_text(json.dumps(calibrated))
+    nested = tmp_path / "subdir"
+    nested.mkdir()
+    monkeypatch.chdir(nested)
+    assert invoke(["calibrate", "audit", str(path)]) == 0
+    (tmp_path / "hat/id.json").write_bytes(b"{}")
+    assert invoke(["calibrate", "audit", str(path)]) == 2
+    monkeypatch.setattr(policy, "OnnxPolicy", lambda _: FixturePolicy())
+    monkeypatch.setattr(cli, "node", lambda *_: pytest.fail("must reject before device checks"))
+    with pytest.raises(ValueError, match="整机标定"):
+        invoke(["shadow", "--profile", str(path), "--policy", "fixture"])
+
+
+def test_shadow_live_imu_mismatch_sends_no_packets(calibrated):
+    i2c, serial = I2C(), Serial()
+    i2c.reg[imu.GYRO, 0] = 0
+    with pytest.raises(ValueError, match="BMI088"):
+        shadow.run(
+            calibrated, FixturePolicy(), ft.ReadBus(serial, pytest.fail), i2c, 1, pytest.fail
+        )
+    assert not serial.tx and not i2c.writes

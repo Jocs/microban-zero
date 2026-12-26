@@ -1,6 +1,6 @@
 # microban-zero
 
-用 Mac 或 Linux CPU 查看 19 轴双足机器人，逐轴检查、运行 [MuJoCo](https://mujoco.org/) 物理仿真，并在 IMU 冻结时复查控制器的每一次输出。基于 [Rhoban Microban](https://github.com/Rhoban/microban) 的独立改型，目标硬件为 Radxa ZERO 3W 1 GB、板载 IMU HAT 和 19 颗飞特 HD-1910-C001。
+用 Mac 或 Linux CPU 查看 19 轴双足机器人，逐轴检查、运行 [MuJoCo](https://mujoco.org/) 物理仿真，并在 IMU 冻结时复查控制器的每一次输出。基于 [Rhoban Microban](https://github.com/Rhoban/microban) 的独立改型，目标硬件为 Radxa ZERO 3W 1 GB、[Pollen RPI Robot HAT C1](docs/hat.md)（BMI088）和 19 颗飞特 HD-1910-C001。
 
 **目前可复现 M0 离线验收。** 三维外观沿用原版，改型模型标记为 `proxy`，演示策略标记为 `MOCK`。没有可用的行走策略，没有实机运动入口。[进度与证据](docs/progress.md) · [设计与上游版本](docs/upstream.md) · [项目目标](MVP.md)
 
@@ -73,7 +73,8 @@ make simulate
 
 ```sh
 make servo-check ARGS=--fetch
-make fit-review ARGS="--fetch --c1"
+make fit-review ARGS=--fetch
+make hat-step ARGS=--fetch
 make mount
 open runs/servo/index.html runs/fit/index.html runs/mount/index.html
 ```
@@ -81,10 +82,12 @@ open runs/servo/index.html runs/fit/index.html runs/mount/index.html
 | 项目 | 如何判断 |
 |---|---|
 | [HD-1910-C001 舵机](docs/servo.md) | 以 HD 尺寸图定安装孔。STEP 内部名为 HL，24 个孔位已交叉复核。打印 A4 核对页，先量同批两颗，避免按 HL 接线或选螺钉。 |
-| [主控与 HAT](docs/mount.md) | 原竖放投影总余量仅 0.6 mm，改为上胸横装。直出线向后加深 57 mm，预成型侧出线可试 49 mm。按实测外形复算，再试制。 |
-| [板载 IMU](docs/hat.md) | v1.6 公开图可见 U11，顶标不清。用 `./mb imu identify local/hat/board.json --template` 新建空记录。备选 Pollen C1 的生产资料列出 BMI088，另核转接线。 |
+| [主控与 HAT](docs/mount.md) | C1 在上胸横装，J14 出线。直出线向后加深 57 mm，预成型侧出线可试 49 mm。设计板间距 13 mm，先量 2×20 排针插合深度，可能需加长针或延长座。 |
+| [板载 IMU](docs/hat.md) | 核对 `ASE01187-C1` 和 U11 BMI088。用 `./mb imu identify local/hat/board.json --template` 新建待填记录。D1 的 U12 需要另一驱动，当前拒绝。 |
 
-上述几何检查不改变 M0 动力学模型。实物、供电和承力均待验证。
+**先买两轴台架用量。** [fanhao375 的首台记录与接线模型所用板号不同](docs/fanhao.md)。请卖家提供当批 C1 正反面和 U11 近照，核对 R33 贴装、排针高度和转接线两端针序。准备 ZERO 3W 1 GB、64 GB TF、C1 各一，同批 HD-1910-C001 两颗、限流电源和独立急停。HAT 刚性固定在躯干，暂不买独立 IMU。
+
+**接线注意**　C1 的 J13/J14 共用一路三针 TTL，J3/J11 为四针 RS485。三针口的 +BATT 与降压输入相连，禁止经 HAT 给 19 轴分配动力。先做[断电导通和分支保护检查](docs/hardware.md#接线核查表)。以上几何检查不改变 M0 动力学模型，实物、供电和承力均待验证。
 
 ## 从离线验证到装机
 

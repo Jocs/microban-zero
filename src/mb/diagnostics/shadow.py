@@ -10,11 +10,11 @@ from mb.policy import observation, targets
 
 from .calibration import audit
 from .feetech import FEEDBACK, feedback
-from .imu import Gravity, prepare, sample
+from .imu import Gravity, prepare, require_identity, sample
 
 
-def check_profile(record, policy):
-    result = audit(record)
+def check_profile(record, policy, *, directory="."):
+    result = audit(record, directory=directory)
     if not result["whole_body_audit"]:
         raise ValueError("整机标定未通过，先运行 mb calibrate audit")
     if policy.kind != "PPO":
@@ -66,8 +66,9 @@ def state(bus, axes, limits):
     return np.array(q), np.array(dq)
 
 
-def run(record, policy, bus, i2c, frames, emit):
-    check_profile(record, policy)
+def run(record, policy, bus, i2c, frames, emit, *, directory="."):
+    check_profile(record, policy, directory=directory)
+    require_identity(i2c)  # Reject a live mismatch before sending even a servo read.
     axes = [record["joints"][j.name] for j in JOINTS]
     limits = preflight(bus, axes)
     prepare(i2c)  # Check only; FIFO already enabled by a separate, explicit bench session.

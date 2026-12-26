@@ -19,8 +19,8 @@ mb calibrate audit configs/calibration.template.json
 
 1. 断电核对板号、芯片丝印、线序和逻辑电源，确认防回灌、硬件急停与承重夹具。先只给逻辑部分供电。记录 10 次冷启动，按[瑞莎引脚说明](https://docs.radxa.com/zero/zero3/hardware-design/hardware-interface)核对实际设备树。逐项排查 UART2 的引导输出、console、serial-getty 和其他总线进程。I²C3 M0 的物理 3/5 脚可能与 M1 的 FUSB302 共用控制器。不要直接套用其他镜像或设备树。
 2. `mb doctor --bus /dev/i2c-3 --port /dev/ttyS2` 查看软件版本、内核命令行及指定节点权限。它不打开设备、不更改系统，仍须实测启动电平和换向。
-3. JoyandAI v1.6 的 U11 顶标在官方接线图中不可辨。先按[逐板采证说明](hat.md)核查生产 BOM、板照、芯片顶标和走线。用 `mb imu identify local/hat/board.json --template` 新建空记录。适用板型、Pollen C1 备选与证据边界见该页。通用命令 `mb imu probe --bus /dev/i2c-3` 仅双读 0x19、0x68 的 0x00，预期 0x1E、0x0F，不扫描、不自动切换驱动，也不绑定板卡身份。
-4. 逐板采证后执行 `mb imu bench --driver bmi088 --bus /dev/i2c-3 --board local/hat/board.json --evidence local/hat/id.json --seconds 60`。保留两个证据参数，省略两者会走通用 BMI088 模式，仅适用于已独立核实的传感器。任一模式在写入前均重新双读，身份失配立即停止。此命令会初始化传感器易失寄存器，设置 100 Hz、±3 g、±500°/s，回读确认。静置记录零偏候选、噪声及首尾温差和角速度漂移。加速度 DRDY 和陀螺 FIFO 同时有数据才计新帧。检查 `fresh_hz`、无新样本轮询数、丢帧、溢出和间隔分位数。时间取主机读开始和接收时刻，未确定芯片实际采样与滤波延迟。错误、短读或丢帧需排查再测。
+3. 默认板型为 Pollen RPI Robot HAT C1。用 `mb imu identify local/hat/board.json --template` 生成待填记录。先按[逐板采证说明](hat.md)核对 ASE01187-C1 丝印、生产 BOM、板照、U11 顶标、针脚与路由，再用 `mb imu identify local/hat/board.json --bus /dev/i2c-3 --output local/hat/id.json` 采证。Pollen D1 使用不同传感器，禁止套用。JoyandAI v1.6 只接受显式选择及独立材料。通用命令 `mb imu probe --bus /dev/i2c-3` 只读 0x19、0x68 的 0x00，预期 0x1E、0x0F，不能替代逐板采证。
+4. 证据匹配后执行 `mb imu bench --driver bmi088 --bus /dev/i2c-3 --board local/hat/board.json --evidence local/hat/id.json --seconds 60`。两个证据参数均必填。写入前重新双读，身份失配立即停止。此命令会初始化传感器易失寄存器，设置 100 Hz、±3 g、±500°/s，回读确认。静置记录零偏候选、噪声及首尾温差和角速度漂移。加速度 DRDY 和陀螺 FIFO 同时有数据才计新帧。检查 `fresh_hz`、无新样本轮询数、丢帧、溢出和间隔分位数。时间取主机读开始和接收时刻，未确定芯片实际采样与滤波延迟。错误、短读或丢帧需排查再测。
 
 ### 六面与独立复查
 
@@ -48,7 +48,16 @@ FT-SCS 采用 1 Mbps、8N1。仅构造 READ 和 SYNC_READ，单播读取地址 0
 
 离线排查换向时，使用 `mb bus trace local/analyzer.jsonl`。每行一整帧，`direction` 为主机视角 `tx` 或 `rx`，`start_us`、`end_us` 为同一时间基准的起止微秒，`hex` 为包含帧头和校验和的十六进制字符串。该输入须来自逻辑分析仪或合成测试，区别于主机的事务日志。检查 1 Mbps 下的线时、方向重叠、同步读缺轴、校验和及同步写 ID 和单圈位置，汇总方向切换间隔。它不会发送字节，也不能据此确认地址 44 的固件语义或电平质量。
 
-复制空模板到 `local/` 的新文件。记录 `calibration_version`、HAT 版本及人工复核的 IMU 外参。`source` 仅在取得实测值后填 `measured`。保留 19 个关节键，未装轴留空。对照 `configs/joints.json` 实测每轴 ID、`firmware` 和 `model_code` 字符串、位置模式及偏移。记录夹具零位、已知非零角 `fixture_rad` 与 `fixture_tick`、方向、安全角域和限速。只支持单圈 4096 刻度直驱，角度用 rad、限速用 rad/s，夹具换算误差 ≤1 tick。禁止取模或重复扣除固件偏移。实测内存表、同步读与人工签核字段分别确认，保持 `motion_enabled=false`。
+将 [v2 空模板](../configs/calibration.template.json) 复制为 `local/robot.json`。`hat_revision` 默认 `Pollen RPI_Robot_HAT C1`，仅表示预选板型。按以下关系填写。旧版缺少逐板证据，须重新核对。
+
+| 标定字段 | 取值依据 |
+| --- | --- |
+| `hat_unit`、`bus`、`hat_revision` | 必须分别等于 `board.json` 的 `unit`、`bus`、`board` |
+| `hat_board`、`hat_evidence` | 相对于标定文件的 `hat/board.json`、`hat/id.json`，附件保留在记录目录内 |
+| `hat_evidence_sha256` | `shasum -a 256 local/hat/id.json` 的 64 位小写摘要。更换双读文件后重新核对标定 |
+| `imu.driver`、`imu.verified_by` | 双读通过且完成独立复测后填写 `bmi088` 与复核人 |
+
+记录 `calibration_version` 和实测 IMU 外参。`source` 仅在取得实测值后填 `measured`。保留 19 个关节键，未装轴留空。对照 `configs/joints.json` 实测每轴 ID、`firmware` 和 `model_code` 字符串、位置模式及偏移。记录夹具零位、已知非零角 `fixture_rad` 与 `fixture_tick`、方向、安全角域和限速。只支持单圈 4096 刻度直驱，角度用 rad、限速用 rad/s，夹具换算误差 ≤1 tick。禁止取模或重复扣除固件偏移。实测内存表、同步读与人工签核字段分别确认，保持 `motion_enabled=false`。
 
 `mb calibrate audit local/robot.json --scope left_ankle` 检查左踝。按 `left_leg`、`legs`、`all` 逐级复核。子装配通过不能解锁整机。任何阶段仍需人工确认机械限位、断电及看门狗，软件无法验证签名真实性。
 
@@ -56,7 +65,7 @@ FT-SCS 采用 1 Mbps、8N1。仅构造 READ 和 SYNC_READ，单播读取地址 0
 
 完整标定需显式给出 `port` 和 `bus`。先完成独立 BMI088 台架初始化并退出，保持逻辑供电。在确认整机断扭矩且受支撑、无其他进程访问设备后，才可使用通过核查的兼容 PPO 包运行 `mb shadow --profile local/robot.json --policy local/policy --frames 50`。当前没有这样的实机策略，禁止用 MOCK 替代。
 
-在打开设备前，程序要求 verification.json 与策略文件哈希相符，包含检查点摘要与训练器、ONNX 数值误差，且误差均小于 1e-4。它只核对导出一致性，不能证明模型来自可信来源或机器人会行走。启动逐轴复核型号代码、固件、模式、偏移、分辨率、角域、扭矩状态及 IMU 配置。影子模式只读、零速请求，记录原始包、观测、实际反馈、推理耗时、限幅结果及候选 tick。缺少保护阈值、无新数据、超时、报警、电压/温度/电流超过寄存器阈值、角度越界或配置不符即退出，不发送运动、扭矩、校准或 EEPROM 写包。没有实测依据时仅保留诊断功能，不实现跨固件通用写入。
+在打开设备前，`doctor --profile`、`calibrate audit` 和 `shadow` 均复核板型、板号、总线、附件及双读凭据。影子模式在发送首个舵机读包前重新核对加速度计与陀螺仪 ID。程序另要求 `verification.json` 与策略文件哈希相符，包含检查点摘要与训练器、ONNX 数值误差，且误差均小于 1e-4。它只核对导出一致性，不能证明模型来自可信来源或机器人会行走。启动逐轴复核型号代码、固件、模式、偏移、分辨率、角域、扭矩状态及 IMU 配置。影子模式只读、零速请求，记录原始包、观测、实际反馈、推理耗时、限幅结果及候选 tick。缺少保护阈值、无新数据、超时、报警、电压/温度/电流超过寄存器阈值、角度越界或配置不符即退出，不发送运动、扭矩、校准或 EEPROM 写包。没有实测依据时仅保留诊断功能，不实现跨固件通用写入。
 
 ## 离线整理台架证据
 

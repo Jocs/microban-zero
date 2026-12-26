@@ -15,23 +15,12 @@ from mb.records import metadata as record_metadata
 
 from . import feetech, hat, imu, shadow, trace
 from .calibration import SCOPES, audit
+from .files import load
 from .fixtures import verify
 
 
 def report(data):
     print(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False))
-
-
-def load(path):
-    def unique(items):
-        if len(dict(items)) != len(items):
-            raise ValueError("配置出现重复字段")
-        return dict(items)
-
-    path = Path(path)
-    if not path.is_file():
-        raise ValueError(f"需要普通 JSON 文件 {path}")
-    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
 
 
 def node(path, kind):
@@ -87,7 +76,9 @@ def doctor(args):
         except metadata.PackageNotFoundError:
             findings.append(f"缺少 {name}，请 make setup")
     if args.profile:
-        findings.extend(audit(load(args.profile))["issues"])
+        findings.extend(
+            audit(load(args.profile), directory=Path(args.profile).resolve().parent)["issues"]
+        )
     if args.policy:
         from mb.policy import OnnxPolicy
 
@@ -185,13 +176,10 @@ def capture(args, scenario, expected):
 def bench(args):
     if not 0 < args.seconds <= 3600:
         raise ValueError("采样时长应在 (0,3600] 秒内")
-    expected = {"nominal_hz": 100, "seconds": args.seconds}
-    if args.board is not None or args.evidence is not None:
-        if args.board is None or args.evidence is None:
-            raise ValueError("板卡核验须同时提供 --board 和 --evidence")
-        binding = hat.bind(args.board, load(args.board), args.bus)
-        expected["hat"] = load(args.evidence)
-        hat.verify(binding, expected["hat"])
+    binding = hat.bind(args.board, load(args.board), args.bus)
+    evidence = load(args.evidence)
+    hat.verify(binding, evidence)
+    expected = {"nominal_hz": 100, "seconds": args.seconds, "hat": evidence}
     with capture(args, "imu", expected) as (log, data):
         with i2c(args.bus) as device:
             stats = imu.bench(device, args.seconds, log.write)
@@ -220,7 +208,7 @@ def check_trace(args):
 
 
 def calibrate(args):
-    result = audit(load(args.file), args.scope)
+    result = audit(load(args.file), args.scope, directory=Path(args.file).resolve().parent)
     report(result)
     return 2 if result["issues"] else 0
 
@@ -253,7 +241,8 @@ def observe(args):
         raise ValueError("影子采集帧数应为 1–180000")
     record = load(args.profile)
     policy = OnnxPolicy(args.policy)
-    shadow.check_profile(record, policy)
+    directory = Path(args.profile).resolve().parent
+    shadow.check_profile(record, policy, directory=directory)
     verify_export(policy, load(Path(args.policy) / "verification.json"))
     port = node(record.get("port"), "port")
     bus = node(record.get("bus"), "bus")
@@ -261,6 +250,9 @@ def observe(args):
         data["actual"].update(
             frames=0,
             calibration=record["calibration_version"],
+            hat_revision=record["hat_revision"],
+            hat_unit=record["hat_unit"],
+            hat_evidence_sha256=record["hat_evidence_sha256"],
             model_sha256=policy.model_sha256,
         )
 
@@ -270,7 +262,7 @@ def observe(args):
 
         with serial_port(port) as serial, i2c(bus) as device:
             transport = feetech.ReadBus(serial, lambda item: log.write({"raw": item}))
-            shadow.run(record, policy, transport, device, args.frames, emit)
+            shadow.run(record, policy, transport, device, args.frames, emit, directory=directory)
 
 
 def dispatch(args):
@@ -311,12 +303,19 @@ def add_commands(subparsers):
     p = cmd(sensor, "identify", identify, "board", help="逐板采证或离线复核，见 docs/hat.md")
     p.add_argument("board", type=Path, nargs="?")
     mode = p.add_mutually_exclusive_group()
-    mode.add_argument("--template", action="store_true", help="新建空记录")
+    mode.add_argument("--template", action="store_true", help="新建 Pollen C1 空记录，仍须实测")
     mode.add_argument("--bus", help="仅双读身份寄存器，须指定 --output")
     mode.add_argument("--evidence", type=Path, help="离线复核已有读数和附件")
     p.add_argument("--output", type=Path, help="保存采证结果的新 JSON 文件")
     p = cmd(
-        sensor, "bench", bench, "bus", "driver", help="仅限已核实的 BMI088，初始化易失寄存器并采样"
+        sensor,
+        "bench",
+        bench,
+        "bus",
+        "driver",
+        "board",
+        "evidence",
+        help="核验逐板证据后初始化 BMI088 易失寄存器并采样",
     )
     p.add_argument("--bus")
     p.add_argument("--driver", choices=["bmi088"])

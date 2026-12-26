@@ -7,6 +7,7 @@ import numpy as np
 
 from mb.joints import JOINTS, NAMES, decode, encode
 
+from . import hat
 from .feetech import TABLE
 
 SCOPES = {
@@ -15,7 +16,7 @@ SCOPES = {
     "legs": ("left_hip_", "left_knee", "left_ankle_", "right_hip_", "right_knee", "right_ankle_"),
     "all": ("",),
 }
-SCHEMA = "microban-zero.calibration.1"
+SCHEMA = "microban-zero.calibration.2"
 
 
 def template():
@@ -41,7 +42,11 @@ def template():
         "calibration_version": None,
         "motion_enabled": False,
         "source": None,
-        "hat_revision": None,
+        "hat_revision": hat.C1,
+        "hat_unit": None,
+        "hat_board": None,
+        "hat_evidence": None,
+        "hat_evidence_sha256": None,
         "table": TABLE,
         "sync_read_verified": False,
         "port": None,
@@ -126,7 +131,7 @@ def validate_joint(joint, row):
         raise ValueError("缺少人工签核")
 
 
-def audit(record, scope="all"):
+def audit(record, scope="all", *, directory="."):
     if (
         not isinstance(record, dict)
         or record.get("schema") != SCHEMA
@@ -141,8 +146,10 @@ def audit(record, scope="all"):
     issues = []
     if not string(record.get("calibration_version")) or record.get("source") != "measured":
         issues.append("记录标定版本与实测来源 measured")
-    if not string(record.get("hat_revision")):
-        issues.append("记录实际 HAT 版本")
+    try:
+        hat.verify_profile(record, directory)
+    except (ValueError, OSError) as exc:
+        issues.append(f"hat: {exc}")
     if scope == "all" and record.get("sync_read_verified") is not True:
         issues.append("未逐颗核对唯一 ID 及全身同步读")
     try:

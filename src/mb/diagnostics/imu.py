@@ -32,10 +32,14 @@ def probe(bus):
     return {"chip_ids": result, "matches_bmi088": result == CHIP_IDS}
 
 
-def prepare(bus, *, initialize=False):
+def require_identity(bus):
     identity = probe(bus)
     if not identity["matches_bmi088"]:
         raise ValueError(f"BMI088 身份不符，已禁用驱动 {identity}")
+
+
+def prepare(bus, *, initialize=False):
+    require_identity(bus)
     if initialize:
         time.sleep(0.002)
         for device, reg, value, mask in SETTINGS:

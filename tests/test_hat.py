@@ -49,11 +49,14 @@ def board(tmp_path, monkeypatch):
     path = tmp_path / "board.json"
     record = diagnostics.load(path)
     assert not record["routing_verified"]
+    assert record["board"] == hat.C1 and not record["silkscreen"]
     assert main(READ) != 0
     record.update(
         unit="synthetic",
         operator="test",
-        board=hat.JOY,
+        silkscreen="ASE01187-C1",
+        sda_pin=3,
+        scl_pin=5,
         board_photo="board.png",
         u11_photo="chip.png",
         u11_first_line="365",
@@ -68,6 +71,7 @@ def board(tmp_path, monkeypatch):
     for path_key in ("board_photo", "u11_photo"):
         Image.new("RGB", (10, 10)).save(record[path_key])
     (tmp_path / "example.txt").write_text("synthetic")
+    monkeypatch.setattr(hat, "C1_BOM", hashlib.sha256(b"synthetic").hexdigest())
     path.write_text(json.dumps(record))
     return path
 
@@ -85,7 +89,12 @@ def board(tmp_path, monkeypatch):
         ("bus", "/dev/i2c-4"),
         ("board_photo", "missing"),
         ("u11_photo", "example.txt"),
-        ("board", hat.C1),
+        ("board", hat.JOY),
+        ("board", "Pollen RPI_Robot_HAT D1"),
+        ("silkscreen", "ASE01187-D1"),
+        ("sda_pin", 27),
+        ("scl_pin", 28),
+        ("scl_pin", True),
     ],
 )
 def test_inconsistent_record_blocks_open(board, key, value):
@@ -101,12 +110,14 @@ def test_c1_requires_matching_bom_and_no_implicit_open(board, monkeypatch):
     assert main([*CHECK, "--output", "ids.json"]) != 0
     assert main(BENCH) != 0
     assert main(CHECK) == 2
-    monkeypatch.setattr(hat, "C1_BOM", hashlib.sha256(b"synthetic").hexdigest())
+    monkeypatch.setattr(hat, "C1_BOM", "0" * 64)
     assert main(READ) != 0
     record = diagnostics.load(board)
-    record["board"] = hat.C1
+    record.update(board=hat.JOY, silkscreen="Zero_Robot_HAT v1.6")
     board.write_text(json.dumps(record))
     assert main(CHECK) == 2
+    monkeypatch.setattr(hat, "D1_BOM", hashlib.sha256(b"synthetic").hexdigest())
+    assert main(READ) != 0
 
 
 @pytest.mark.parametrize("error", ["wrong", "missing", "none"])

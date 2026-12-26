@@ -26,6 +26,7 @@ uv run --script hardware/check_fit.py -v
 | [Rhoban Microban](https://github.com/Rhoban/microban/tree/d0a128d180ecfce69eaaf31b295a0fce31280bfd/cad) | 读取整机及四件 STEP、URDF 和双机块装配说明。CAD © 2026 Marc Duclusaud，[CC BY-NC-SA 4.0](https://github.com/Rhoban/microban/blob/d0a128d180ecfce69eaaf31b295a0fce31280bfd/cad/LICENSE)。本页的派生尺寸与结构草模沿用该许可，重建双机桥、叉板和后支撑。 |
 | [MOZI](https://github.com/ZhibanpandaRobot/mozi_hardware/tree/a4439da75f5d3114f2dd53a987037bfb080383bc/model) | 查阅 3MF 对象、前后支撑、转轴、脚底和标零工装 STL。原脚底外包络约 101.35 × 41.5 × 50 mm，整件工装约 230 × 47 × 298 mm。只参考分件与双侧定位。模型[另有许可](https://github.com/ZhibanpandaRobot/mozi_hardware/blob/a4439da75f5d3114f2dd53a987037bfb080383bc/model/LICENSE.md)，未授权不得商用或付费代打。 |
 | [OpenMicroDuck](https://github.com/JoyandAI/OpenMicroDuck/tree/b88bdd57cca4826153606ff5c8fd36d08d3ab9fc) | 对照 XL330 STEP、V2 左踝 STL、飞特规格书和 v1.4 PCB。CAD 按 [CC BY-NC-SA 4.0](https://github.com/JoyandAI/OpenMicroDuck/blob/b88bdd57cca4826153606ff5c8fd36d08d3ab9fc/LICENSE)。不分发设计文件，未移植鸭子的单轴踝或 ID 200。 |
+| [Pollen RPI Robot HAT C1](https://github.com/pollen-robotics/elec_RPI_Robot_HAT/tree/88d51faf7f5fcc845d2e3b42d4f05ebb98b963b9) | 锁定 ASE01187-C1 的 PCB、BOM、POS 和 STEP 压缩包。按[选型记录](fanhao.md)区别 C1、D1 与复刻板。仅引用测量值。 |
 | [飞特 HD-1910-C001](https://github.com/ftservo/ftservo-wiki/tree/5637b7985bffb9baa3cda9d0f266be9c1714eb84/docs/products/models/hd-1910-c001) | 检查厂商 STEP、尺寸图和规格页。仅作尺寸比对，未确认再分发许可。 |
 
 ### 舵机安装基准
@@ -42,10 +43,10 @@ uv run --script hardware/check_fit.py -v
 
 ## 整机正运动学与装机审查
 
-先完成 `make setup`，再运行下面的命令。首次只需从清单获取锁定的 URDF 与 KiCad 文件。已有缓存时去掉 `--fetch`。
+先完成 `make setup`，再运行下面的命令。首次获取锁定的 URDF、C1 PCB、生产 BOM 与 POS。已有缓存时去掉 `--fetch`。
 
 ```sh
-make fit-review ARGS="--fetch --c1"
+make fit-review ARGS=--fetch
 open runs/fit/index.html
 make mount
 open runs/mount/index.html
@@ -54,29 +55,32 @@ open runs/mount/index.html
 [审查程序](../hardware/fit_review.py)在零位、浅蹲和联合偏转三种静态姿态，独立累乘 URDF 变换并对照 `mb.sim.load_model(False)`。直接设置仿真关节位置仅用于正运动学。检查 19 条轴线、锚点、双足位置与朝向，还核对 IMU 安装点。代理模型已将 IMU 朝向改为躯干对齐，真实外参未知。详见 `runs/fit/summary.json` 的角度、包络和误差。数值一致性阈值为位置 0.01 mm、方向差范数 5×10⁻⁵，不能据此推断实物精度。
 
 - **单腿与镜像**　零位左足底为 (19, 36, −167.613)，髋俯仰 −0.19、膝 0.38、踝俯仰 −0.19 rad 时为 (19.203, 36, −162.941)。左右两侧按 Y 反射，侧倾及偏航反号。髋俯仰、膝和踝俯仰的原始锚点沿各自轴线错开 29 mm，故比较轴线的垂直距离。三姿态最大位置偏差小于 0.00073 mm，最大镜像偏差小于 0.00045 mm。零位足内缘间距约 27 mm。仍需实测鞋底与膝踝在联动极限下的净空。
-- **板框**　[Radxa ZERO 3W 机械图](https://dl.radxa.com/zero3/docs/hw/3w/radxa_zero_3w_product_brief_Revision_1.8.pdf#page=6)为 65 × 30，四孔 Ø2.8。JoyandAI v1.4 的 Edge.Cuts 为 65 × 30.9，J4 四个安装孔为 58 × 23、Ø2.7。U11 中心相对板框中心为 (−9.005, −2.045)，按 KiCad 的右、下方向计。图中竖放只是候选方向。须对照 v1.6 重量、板框、孔位、器件高度、排针与 IMU 丝印后重算。
+- **板框**　[Radxa ZERO 3W 机械图](https://dl.radxa.com/zero3/docs/hw/3w/radxa_zero_3w_product_brief_Revision_1.8.pdf#page=6)为 65 × 30，四孔 Ø2.8。C1 厚 1，Edge.Cuts 为 65 × 30.9，J4 四个安装孔为 58 × 23、Ø2.7。U11 中心相对板框中心为 (−9.005, −2.045)，按 KiCad 的右、下方向计。背板以四孔中心为原点，U11 在该坐标下为 (−9, −2.5)。竖放图仅用于排查旧胸腔的尺寸限制。
 - **肩、髋与颈部**　按原网格正投影，肩内侧横向相距 49，髋顶到颈下缘为 74。假设固定外端，让飞特 30.2 总宽相对原无盘 26 的增量全向内侧延伸，窗口缩至 40.6 × 65.6。板叠竖放宽高总余量分别为 9.7、0.6，横放宽度差 24.4。优先量颈底和髋顶之间的真实深度截面，核对前后错层可否避让，保留 TF、USB、线束、散热及装拆空间。
 - **电池与胸腔**　原电池最前端至胸件最前外表面相差约 43。该值包含壳壁和内部机构，无法直接当作可用板叠厚度。先量电池包及保护板、支柱、连接器和折弯包络，再确定前后位置和质心。投影不判定实体干涉，`envelope.fit` 保持 `BLOCKED`。
 
-**改型方案**　[上胸横装](mount.md)复用上排两个孔并增加顶部定位舌。按 v1.6 照片位置为 J13 和 J15 避让。默认直出线方案向后加深 57 mm，预成型侧出线 49 mm。两案均通过离散运动包络检查，仍须实测板叠厚度与插拔间隙。U11 身份单独按[板卡核验](hat.md)确认。Pollen C1 板框相同，插座和电气功能不同。
+**改型方案**　[上胸横装](mount.md)复用上排两个孔并增加顶部定位舌。四角采用外侧压条，J14 出线。默认直出线方案向后加深 57 mm，预成型侧出线 49 mm。两案均须实测排针、插头、支撑、重量及板叠净空。
+
+`make fit-review` 默认逐项比对 C1 生产资料、[网络与尺寸检查](../hardware/hat_review.py)和默认背板。POS 以辅助原点和焊盘排中心定位，JST 封装原点为 1 脚。报告的 `pollen_c1.nets` 列出已核对的焊盘，`sockets` 给出四个插座包络。仅需历史对比时用 `make fit-review ARGS="--fetch --compare-joy"`，结果另存于同一报告的 `joy_comparison`，不切换板型。
 
 ## 试制前准备
 
-1. 先备带排针的 Radxa ZERO 3W 1 GB、耐久 TF 卡、确认有板载 IMU 的 JoyandAI v1.6 HAT 各一，同批 HD-1910-C001 两颗、配套主从盘与原线、限流电源、独立急停、夹具、卡尺、秤、万用表。电流探头、示波器、测温及逻辑分析仪用于带载前核查。先暂缓电池选型和剩余舵机采购。
+1. 先备 Radxa ZERO 3W 1 GB、64 GB 耐久 TF 卡、确认 U11 实贴的 Pollen C1 各一，核对 13 mm 板间距所需的加长排针或延长座、JST EH 3P 至飞特的转接线，另备同批 HD-1910-C001 两颗、配套主从盘与原线、限流电源、独立急停、夹具、卡尺、秤、万用表。电流探头、示波器、测温及逻辑分析仪用于带载前核查。先暂缓电池选型和剩余舵机采购。
 2. 每个样本单独复制 [空测量记录](../hardware/measurements.template.json) 至 `local/`，保留批次、照片、仪表、固件和复核人。独立记录正反面螺纹、有效深度、紧固件叠厚、从动轴承配合与预紧。夹耳沉头凸高和内侧工具可达性需先确认。实测后按孔规、双机桥、小腿下叉、脚底及后桥各一件的顺序试制，保存打印参数及版本。
 3. 先断电预插线，再装双机块与从动支承。以小腿和足底两个基准面定位零位，检查轴线同心、回差、线束拉扯与对角极限位置。实测机械止挡单独保留余量。右腿重新核查镜像后左右限位和出线。
 4. 再处理单腿髋架、骨盆与配重。板叠固定在胸腔中线，留 TF 抽取、USB 插拔、天线、散热与电池快拆空间。记录 IMU 外参及各件质量、质心、惯量，更新模型后再设计肩臂和头。
 
 ## 接线核查表
 
-表中 v1.4 网络来自锁定的 KiCad 文件。**v1.6 还缺实板、原理图和导通结果。禁止按 v1.4 直接接线。**
+依据[锁定的 C1 PCB](https://github.com/pollen-robotics/elec_RPI_Robot_HAT/tree/88d51faf7f5fcc845d2e3b42d4f05ebb98b963b9)及[逐板核验流程](hat.md)。**板上焊盘编号不代表插头正视方向。拿到复刻板先逐芯导通，禁止按 JoyandAI 或 D1 接线。**
 
 | 部位 | 核查依据与停止条件 |
 |---|---|
 | 排针与逻辑供电 | [Radxa 官方接口](https://docs.radxa.com/zero/zero3/hardware-design/hardware-interface)注明 USB-C 1 仅 5 V，建议至少 2 A。物理 2/4 为 5 V，6 为 GND，GPIO 为 3.3 V。确认 Pin 1 方向，禁止 2S 直入或未隔离双路 5 V 并联。 |
-| IMU | v1.4 U11 标 BMI088，焊盘 8/9 经 IO_03/02 至 J4 的 5/3。核实 v1.6 丝印、总线与片选后才选驱动。I²C3 M0 只作候选，检查实际引脚复用及 USB-C 控制器冲突。 |
+| IMU | U11 的 SDA/SCL 经 IO_02/03 至 J4 的 3/5。R14 和 R15 的选址对应 0x19、0x68。I²C3 M0 为候选，先查引脚复用及 USB-C 控制器冲突，再读两颗芯片 ID。 |
 | 串口 | 物理 8/10 是 UART2_M0 TX/RX，同时为默认调试口。查 U-Boot、console、getty 和其他总线进程，冷启动抓波形验证无杂讯。需匹配的半双工收发与换向，禁止将 TX/RX 直接短接到 DATA。 |
-| 插头 | [v1.6 教程](https://www.makerobots.cn/tutorial/openmicroduck/v2.0/bring-up/assembly)列 J3/J11 为 AMP2.0-3P。v1.4 J3/J11 的焊盘 1/2/3 接信号、+BATT、GND，同一网络，J13/J14 两端顺序相反。按本批插头视图与丝印逐芯导通，不能凭颜色、朝向或旧板号判断。 |
+| 插头 | C1 J14 和 J13 为同一 TTL 总线，板端 JST EH 2.50 mm 的 1/2/3 为 GND、+BATT、DATA。飞特 HD A/0 §6-7 对应编号为 Signal、Vcc、GND。按实物两端插接面和功能核线，禁止按编号直通。J3/J11 是四针 RS485。 |
+| 控制支路 | U9 AP63205 输入与四个电机口的 2 脚共用 +BATT。R33 与 TH1 位于 TTL 数据通路。检查 R33 是否漏贴，另设动力过流保护。候选分叉线由独立保护的逻辑支路向 J14 的 +BATT 供电。J14 到动力分线板仅规划信号和共地，禁止跨接急停后的动力正极。核实板端额定值、导线回流与防回灌后再带载。 |
 | 动力 | 依据[厂商接线说明](https://ftservo.github.io/ftservo-wiki/getting-started/wiring/)，先用受保护限流台架。主保护后分逻辑稳压支路与独立急停、硬件看门狗控制的动力支路。左右腿、上肢分支各自保护，信号共地，避免动力正极经级联线或 HAT 回灌。 |
 
 **停电检查**　拔除全部电源并确认无残压。查正负极、对地短路、降压输入与输出、急停隔离、各分支正极及数据线寄生供电路径。HAT 取电和动力未能可靠隔离时暂停。不得让整机动力电流经过 HAT 小插座。

@@ -22,7 +22,7 @@
 
 ## 相关项目
 
-- [机械核对](hardware.md)和 [33 份上游资料清单](../hardware/sources.json)记录 Microban、MOZI 工装、OpenMicroDuck 板卡、飞特图纸和 Pollen C1 生产资料。没有分发其 CAD、网格或生产文件。另见[舵机型号差异](servo.md)、[背板尺寸依据](mount.md)和 [HAT 板号对照](hat.md)。
+- [机械核对](hardware.md)和 [34 份上游资料清单](../hardware/sources.json)记录 Microban、MOZI 工装、OpenMicroDuck 板卡、飞特图纸和 Pollen C1 生产资料。另见 [fanhao375 的首台记录、采购表与三维接线图差异](fanhao.md)。没有分发其 CAD、网格或生产文件。另见[舵机型号差异](servo.md)、[背板尺寸依据](mount.md)和 [HAT 板号对照](hat.md)。
 - [诊断依据](diagnostics.md)记录 MOZI runtime、OpenMicroDuck、Pollen C1、Bosch BMI088 以及 FT-SCS 协议的固定版本。地址和连接器只对所查版本有效。
 - [训练说明](training.md)与[版本锁定](../training/upstream.py)记录 mjlab_microban、MOZI RL 和飞特 BAM 的实际提交。独立环境读取参数并核验来源，不在默认控制包中携带原机权重。
 - 根目录任务说明和 `references/` 是项目输入。生产模块、常规测试和模型生成均不依赖台架参考脚本。

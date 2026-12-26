@@ -2,7 +2,7 @@
 
 > 面向 Codex 的单仓库开发任务书 · v0.1 · 2026-12-26  
 > 项目名、GitHub 仓库名和根目录统一使用 `microban-zero`，命令行工具沿用 `mb`。  
-> 目标平台为 Radxa ZERO 3W 1 GB 带排针版、带板载 IMU 的 HAT、19 颗飞特 HD-1910-C001。本项目基于 Rhoban 的 Microban 独立复刻，保留原机的外形比例和关节构型。
+> 目标平台为 Radxa ZERO 3W 1 GB 带排针版、Pollen RPI Robot HAT C1（BMI088）、19 颗飞特 HD-1910-C001。本项目基于 Rhoban 的 Microban 独立复刻，保留原机的外形比例和关节构型。
 
 **首次启动**　解压启动包后，在 `microban-zero/` 根目录打开 Codex，把同目录的 `CODEX-PROMPT.md` 全文交给它。若只有这份文档，按下方第 0 节开始即可。
 
@@ -34,10 +34,10 @@
 | 部件 | 首版约束 |
 |---|---|
 | 主控 | Radxa ZERO 3W 1 GB、40 针已焊、ARM64 无桌面 Linux。按 TF 卡启动规划。板上运行传感器、控制和 ONNX CPU 推理 |
-| HAT | 首选 JoyandAI Zero Robot HAT v1.6，板载六轴 IMU。公开 v1.4 PCB 的 U11 是 BMI088，v1.6 教程标明含 IMU，具体芯片待核。备选 Pollen RPI Robot HAT C1 实贴 BMI088，需另核飞特转接线 |
-| 安装 | 主控与 HAT 叠装后刚性固定在胸腔，随躯干运动。首版不使用鸭子的独立 ID 200 身体 IMU。保留安装方向、位置和驱动配置 |
+| HAT | 首选 Pollen RPI Robot HAT C1（ASE01187-C1），U11 实贴 BMI088。J14 三针 TTL 需飞特转接线。D1 换用 U12 LSM6DSV16XTR，禁用当前驱动。JoyandAI v1.6 仅作另行核验的备选 |
+| 安装 | 核实 40 针有效插合、板间净高和线束后，将板叠刚性固定在胸腔，随躯干运动。首版不使用鸭子的独立 ID 200 身体 IMU。保留安装方向、位置和驱动配置 |
 | 执行器 | 飞特 HD-1910-C001 × 19，左右腿各 6 轴、左右臂各 3 轴、头部 1 轴。初始按 1 Mbps 半双工 TTL 规划。型号、固件和工作模式须逐批验证 |
-| 配电 | 先用限流台架，后用匹配的 2S 保护电池包。动力分支独立保护和急停，逻辑供电稳压。动力电流不全部经过 HAT 小接口。独立看门狗和断电后防回灌必须实测 |
+| 配电 | 先用限流台架，后用匹配的 2S 保护电池包。动力分支独立保护和急停，逻辑供电稳压。禁止从 HAT 小接口向整机配电。独立看门狗和断电后防回灌必须实测 |
 
 ## 2. 第一次打开仓库时的体验
 
@@ -114,7 +114,8 @@ make replay
 |---|---|
 | `mb doctor` | 默认只检查软件、配置及系统信息。提示 UART console 占用、I²C 复用、驱动权限和模型不匹配，不自动修改系统 |
 | `mb imu probe --bus <设备>` | 只读身份寄存器。若是预期 BMI088，分别读取地址 `0x19` 与 `0x68` 的 `0x00`，预期 `0x1E` 与 `0x0F`。不匹配就报告当前读数并禁用该驱动。不得自动选用其它器件 |
-| `mb imu bench --bus <设备> --seconds 60` | 明确选择已核实的驱动后才初始化 IMU。测新样本频率、间隔、重复样本、读错、静态偏置和温漂。用六面静置、两个斜面和逐轴旋转验证比例、方向及躯干安装矩阵 |
+| `mb imu identify <板卡记录> --bus <设备> --output <证据>` | 绑定实物丝印、BOM、芯片近照、总线与双芯片 ID。用 `--template` 新建待填记录 |
+| `mb imu bench --driver bmi088 --bus <设备> --board <板卡记录> --evidence <证据> --seconds 60` | 明确选择已核实的驱动后才初始化 IMU。测新样本频率、间隔、重复样本、读错、静态偏置和温漂。用六面静置、两个斜面和逐轴旋转验证比例、方向及躯干安装矩阵 |
 | `mb bus inspect --port <设备> --ids <列表>` | 只对指定 ID 发只读请求，记录原始包、型号、固件、模式、供电、温度及可用状态。先单颗，确认无重号后再同步读 |
 | `mb calibrate audit <文件>` | 离线检查关节、限位、IMU 安装旋转矩阵、签核和校准版本。支持指定子装配，缺省按全身检查。子装配通过不能解锁整机 |
 | `mb shadow --profile <配置> --policy <策略包>` | 读实机并推理，只记目标和反馈。禁止发送扭矩、运动、校准及 EEPROM 写包。用传输层测试验证这一点 |
@@ -164,7 +165,7 @@ make replay
 |---|---|
 | [Microban](https://github.com/Rhoban/microban) · [行走控制](https://github.com/Rhoban/microban/blob/main/src/moves/walk.py) · [装配](https://github.com/Rhoban/microban/blob/main/docs/assembly.md) | 骨架、关节、坐标、状态观测和装配关系 |
 | [智伴熊猫 MOZI](https://zhibanpanda.com/mozi) · [硬件](https://github.com/ZhibanpandaRobot/mozi_hardware) · [运行时](https://github.com/ZhibanpandaRobot/mozi_runtime) · [训练](https://github.com/ZhibanpandaRobot/mozi_rl) | 同型号飞特舵机、标零工装、诊断与仿真验收。不要沿用其关节 ID、UNO Q 部署脚本或权重 |
-| [JoyandAI PCB](https://github.com/JoyandAI/OpenMicroDuck/tree/main/hardware_spec/hardware) · [v1.6 装配图](https://www.makerobots.cn/tutorial/openmicroduck/v2.0/bring-up/assembly) · [Pollen HAT](https://github.com/pollen-robotics/elec_RPI_Robot_HAT) | 核实板号、芯片、物理接口和线序，勿跨版本照抄连接器编号 |
+| [Pollen C1](https://github.com/pollen-robotics/elec_RPI_Robot_HAT/tree/88d51faf7f5fcc845d2e3b42d4f05ebb98b963b9) · [fanhao375 选型复核](docs/fanhao.md) · [板卡核验](docs/hat.md) | 锁定生产版本，核实贴装、供电、换向和线序。禁止跨版本照抄连接器编号 |
 | [BMI088 手册](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmi088-ds001.pdf) · [驱动](https://github.com/pollen-robotics/bmi088-rs) · [ZERO 设备树](https://github.com/pollen-robotics/microduck/blob/main/deploy/audio/i2c3-pihat.dts) · [瑞莎官方接口](https://docs.radxa.com/zero/zero3/hardware-design/hardware-interface) | 身份、融合、引脚与资源冲突 |
 | [飞特型号资料](https://ftservo.github.io/ftservo-wiki/products/models/hd-1910-c001/main/) · [协议与内存表](https://wiki.xgorobot.com/kb/common-resources/res_zh_servo_hd1910) | 逐版核实机械、电气、协议与工作模式 |
 

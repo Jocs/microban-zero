@@ -1,4 +1,4 @@
-"""Upper rear HAT carrier. Geometry-only screen, in torso mm, no device access."""
+"""Upper rear carrier for the Pollen RPI Robot HAT C1. Geometry-only screen, in torso mm, no device access."""
 
 import argparse
 import json
@@ -14,14 +14,17 @@ from mb.joints import JOINTS, ROOT
 from mb.records import metadata, save
 from mb.sim import load_model
 
+from .mount_c1_step import ARCHIVE_SHA, BOUNDS
 from .mount_drawing import render
 
+BOARD = "Pollen RPI_Robot_HAT C1"
 EPS = 1e-8  # mm, floating-point roundoff only
 
 
 @dataclass(frozen=True)
 class Profile:
     # mm. Replace estimates with installed dimensions before any physical fit test.
+    board: str = BOARD
     hat_length: float = 65
     hat_width: float = 30.9
     hat_hole_pitch_y: float = 58
@@ -35,18 +38,28 @@ class Profile:
     zero_underside: float = 3
     zero_components: float = 5.5
     header_gap: float = 13
-    hat_thickness: float = 1.6
+    pin_reach: float = 11.5
+    header_body: float = 4
+    hat_thickness: float = 1
     hat_underside: float = 3
-    # Includes J13/J14/J15, other unoccupied sockets and component protrusions.
-    hat_components: float = 12
-    edge_overhang: float = 1.5
-    # v1.6 photo estimates relative to the four mounting-hole centroid.
-    j3_y: float = -16.25
-    j3_z: float = 5.25
-    j11_y: float = -21.02
-    j11_z: float = 5.29
-    socket_width: float = 3.93
-    socket_height: float = 8.32
+    # C1 production STEP and KiCad F.Fab centers relative to the hole pattern.
+    hat_components: float = 10
+    edge_overhang: float = 0.5
+    j14_y: float = -24.945
+    j14_z: float = 3.445
+    j13_y: float = -29.745
+    j13_z: float = 3.445
+    j11_y: float = -20.095
+    j11_z: float = 7.745
+    j3_y: float = -15.295
+    j3_z: float = 7.745
+    socket_width: float = 3.8
+    socket_height: float = 10
+    rs485_height: float = 12.5
+    plug_width: float = 3.8
+    plug_height: float = 9.5
+    # Common pressure strips contact only the outboard quadrant at each hole.
+    strip_inner_y: float = 29
     plug_reach: float = 16
     molded_exit: bool = False
     guard_depth: float = 57
@@ -62,11 +75,15 @@ class Profile:
 
     def __post_init__(self):
         for key, value in asdict(self).items():
+            if key == "board":
+                if value != BOARD:
+                    raise ValueError("Only Pollen C1 is supported")
+                continue
             if key == "molded_exit" and type(value) is bool:
                 continue
             if key == "molded_exit":
                 raise ValueError("molded_exit requires a boolean")
-            signed = key.startswith(("j3_", "j11_", "hat_center_"))
+            signed = key.startswith(("j3_", "j11_", "j13_", "j14_", "hat_center_"))
             if (
                 type(value) not in (int, float)
                 or not math.isfinite(value)
@@ -205,7 +222,7 @@ def geometry(p, holes):
     anchors = [(y, h) for y, h in holes if h > 80]
     posts = list(product((-29, 29), (z - 11.5, z + 11.5)))
     tip = hat_x - p.plug_reach
-    j3 = z + p.j3_z
+    lead_z = z + p.j14_z
     bend = p.bend_radius
     first_bend = 0 if p.molded_exit else bend
     outer = tip - first_bend
@@ -214,12 +231,17 @@ def geometry(p, holes):
         raise ValueError("Guard depth must clear both walls")
     wire = p.wire_diameter / 2
     tail = 76
-    # At J13 support from the underside only. No top screw, cap or driver.
-    clamps = [post for post in posts if post != (-29, 115.5)]
+    # No circular fastener heads above C1. Four insulating strips reach in from
+    # the rails, matching four outboard inter-board spacers behind the HAT.
+    strips = [
+        [[a, h], [b, h + 2]]
+        for a, b in ((-36.5, -p.strip_inner_y), (p.strip_inner_y, 36.5))
+        for h in (90.5, 115.5)
+    ]
     left_edge = p.hat_center_y - p.hat_length / 2 - p.edge_overhang
-    right_edge = p.hat_center_y + p.hat_length / 2
+    right_edge = p.hat_center_y + p.hat_length / 2 + p.edge_overhang
     upper_edge = z + p.hat_center_z + p.hat_width / 2 + p.edge_overhang
-    lower_edge = z + p.hat_center_z - p.hat_width / 2
+    lower_edge = z + p.hat_center_z - p.hat_width / 2 - p.edge_overhang
     # YZ plane of the plate, sockets on the rear face, USB and TF service at rest.
     boxes = {
         "plate": [[-35.4, -39, 81.5], [-33, 39, 119.5]],
@@ -234,35 +256,49 @@ def geometry(p, holes):
             [hat_x - p.hat_components, left_edge, lower_edge],
             [hat_inner + p.hat_underside, right_edge, upper_edge],
         ],
-        "posts_header": [[hat_x - 2, -32, z - 14.5], [plate_x, 32, z + 14.5]],
+        "posts_header": [[hat_x - 2, -36.5, z - 15], [plate_x, 36.5, z + 15]],
         "wire": [
-            [outer - wire, p.j3_y - wire, tail - wire],
-            [max(tip, -48), p.j3_y + wire, j3 + wire],
+            [outer - wire, p.j14_y - wire, tail - wire],
+            [max(tip, -48), p.j14_y + wire, lead_z + wire],
         ],
-        "strain_relief": [[-52, p.j3_y - 6, 78], [-33, p.j3_y + 6, 81.5]],
+        "strain_relief": [[-52, p.j14_y - 6, 78], [-33, p.j14_y + 6, 81.5]],
         "usb_service": [
             [zero_x - 9, 9 - p.usb_width / 2, z + 15],
             [zero_x + 3, 9 + p.usb_width / 2, z + 15 + p.usb_reach],
         ],
         "tf_service": [[zero_x - 1, -32.5 - p.tf_pull, z - 7], [zero_x + 5, -32.5, z + 7]],
     }
-    for name, y, h in [("j3", p.j3_y, j3), ("j11", p.j11_y, z + p.j11_z)]:
-        boxes[name] = [
-            [tip, y - p.socket_width / 2, h - p.socket_height / 2],
-            [hat_x, y + p.socket_width / 2, h + p.socket_height / 2],
-        ]
+    outlines = {key: [[a, z + b], [c, z + d]] for key, (a, b, c, d, _, _) in BOUNDS.items()}
+    for ref in ("J13", "J14", "J11", "J3"):
+        key = ref.lower()
+        y = getattr(p, key + "_y")
+        h = z + getattr(p, key + "_z")
+        w = p.socket_width / 2
+        half = (p.socket_height if ref in ("J13", "J14") else p.rs485_height) / 2
+        outlines[ref] = [[y - w, h - half], [y + w, h + half]]
+        # Include the mating EHR-3 plug in the J14 keep-out only.
+        if ref == "J14":
+            w = max(w, p.plug_width / 2)
+            half = max(half, p.plug_height / 2)
+        reach = p.plug_reach if ref == "J14" else 6
+        boxes[key] = [[hat_x - reach, y - w, h - half], [hat_x, y + w, h + half]]
 
-    def gap_to_clamps(y, h):
-        return (
-            min(
-                math.hypot(
-                    max(0, abs(y - a) - p.socket_width / 2),
-                    max(0, abs(h - b) - p.socket_height / 2),
-                )
-                for a, b in clamps
-            )
-            - 2.5
-        )
+    def strip_gap(outline):
+        return nearest(np.array(outline), np.array(strips), list(range(4)))["gap_mm"]
+
+    # Neighbor gaps are fixed on the source board and distinct from carrier clearances.
+    adjacent = {}
+    for left, right in (("j13", "j14"), ("j14", "j11"), ("j11", "j3")):
+        adjacent[f"{left}_{right}"] = boxes[right][0][1] - boxes[left][1][1]
+    # The JST SH sockets below the TTL bank limit the height of any larger plug.
+    for key in ("J5", "J6"):
+        adjacent[f"j14_{key.lower()}"] = nearest(
+            np.array(boxes["j14"])[:, 1:], np.array([outlines[key]]), [key]
+        )["gap_mm"]
+
+    def cap_gap(ref, post):
+        bound = np.array(outlines[ref])
+        return round(float(np.linalg.norm(np.clip(post, *bound) - post)) - 2.5, 3)
 
     def post_distance(key):
         # USB and TF occupied only during maintenance. Header lies on the lower edge.
@@ -275,8 +311,12 @@ def geometry(p, holes):
         "zero_to_plate": p.zero_back_clearance - p.zero_underside - 1.6,
         "between_pcbs": p.header_gap - p.zero_components - p.hat_underside,
         "driver_to_post": min(math.dist(a, b) for a in anchors for b in posts) - 3 - 2.5,
-        "socket_to_post": min(gap_to_clamps(p.j3_y, j3), gap_to_clamps(p.j11_y, z + p.j11_z)),
-        "clip_to_bend": j3 - tail - bend - first_bend,
+        "clip_to_bend": lead_z - tail - bend - first_bend,
+        "strip_to_parts": min(strip_gap(box) for box in outlines.values()),
+        "strip_to_plug": strip_gap(np.array(boxes["j14"])[:, 1:]),
+        "strip_to_j13": strip_gap(outlines["J13"]),
+        "strip_to_j9": strip_gap(outlines["J9"]),
+        "strip_to_j4": strip_gap(outlines["J4"]),
         "bend_to_tie": -48 - outer - bend,
         "plate_to_cable": 81.5 - tail - wire,
         "wire_to_hat": p.plug_reach - p.hat_components - wire,
@@ -290,7 +330,7 @@ def geometry(p, holes):
         "usb_to_plate": plate_x - boxes["usb_service"][1][0],
         "usb_to_posts": post_distance("usb_service"),
         "usb_to_rails": 36.5 - 9 - p.usb_width / 2,
-        "card_to_rails": min((z - 7) - 86, 114 - (z + 7)),
+        "card_to_rails": min((z - 7) - 93.5, 114 - (z + 7)),
         "usb_to_hat": zero_x - 9 - hat_inner - p.hat_underside,
     }
     # Guard the existing hole pattern, tray edge, cable exit and socket footprint.
@@ -304,18 +344,25 @@ def geometry(p, holes):
         )
         if error > 0.1 + EPS:
             failures.append(board + "_holes")
-    if abs(p.j11_y - p.j3_y) < p.socket_width + 0.2 - EPS:
+    if min(adjacent.values()) < 0.5 - EPS:
         failures.append("socket_pitch")
-    if wire > 2 or p.j3_y - 6 < -33.5 or p.j3_y + 6 > 33.5:
+    if p.strip_inner_y > 29.5:
+        failures.append("strip_overlap")
+    if p.hat_components < 7.7 or p.hat_underside < 2.24 or p.plug_reach < 8.1:
+        failures.append("component_height")
+    engagement = p.pin_reach + p.header_body - p.header_gap
+    if not 2 - EPS <= engagement <= min(3.5, p.header_body - 0.5) + EPS:
+        failures.append("pin_engagement")
+    if wire > 2 or p.j14_y - 6 < -33.5 or p.j14_y + 6 > 33.5:
         failures.append("strain_relief")
     if bend < p.wire_diameter or tip > -50:
         failures.append("bend_geometry")
-    for key in ("j3", "j11"):
+    for key in ("j3", "j11", "j13", "j14"):
         if any(
             boxes[key][0][i] < a - EPS or boxes[key][1][i] > b + EPS
             for i, a, b in [
-                (1, left_edge + p.edge_overhang, right_edge),
-                (2, lower_edge, upper_edge - p.edge_overhang),
+                (1, left_edge + p.edge_overhang, right_edge - p.edge_overhang),
+                (2, lower_edge + p.edge_overhang, upper_edge - p.edge_overhang),
             ]
         ):
             failures.append(key + "_outline")
@@ -329,12 +376,24 @@ def geometry(p, holes):
         "zones_mm": boxes,
         "body_holes_yz": anchors,
         "board_holes_yz": posts,
-        "clamps_yz": clamps,
+        "board": p.board,
+        "ttl_outlet": "J14",
+        "unused_rs485": ["J3", "J11"],
+        "step_sha256_zip": ARCHIVE_SHA,
+        "outlines_yz": outlines,
+        "strips_yz": strips,
+        "header_engagement_mm": round(engagement, 3),
+        "neighbor_gaps_mm": {k: round(v, 3) for k, v in adjacent.items()},
+        "rejected_cap_gaps_mm": {
+            "J13": cap_gap("J13", (-29, 115.5)),
+            "J9": cap_gap("J9", (29, 115.5)),
+            "R12": cap_gap("R12", (-29, 92.5)),
+        },
         "zero_inner_x": zero_x,
         "hat_outer_x": hat_x,
         "rear_projection_mm": round(-33 - min(b[0][0] for b in boxes.values()), 2),
         "wire_to_clip_mm": round(
-            (math.pi / 2 - 1) * (first_bend + bend) + j3 - tail - 48 - outer - bend, 2
+            (math.pi / 2 - 1) * (first_bend + bend) + lead_z - tail - 48 - outer - bend, 2
         ),
         "minimum_guard_depth_mm": round(-outer + wire + 2.4 + 2 - 33, 3),
         "internal_gaps_mm": {k: round(v, 3) for k, v in checks.items()},
@@ -394,7 +453,7 @@ def review(p):
     delta = (
         p.trial_electronics_g * (new_x - baseline_x) + p.trial_frame_g * (frame_x - baseline_x)
     ) / (old_mass + p.trial_electronics_g + p.trial_frame_g)
-    report = metadata("MuJoCo FK + swept AABB", "upper rear carrier")
+    report = metadata("MuJoCo FK + swept AABB", "Pollen C1 upper rear carrier")
     report.update(result)
     report.update(
         result="FAIL" if result["failures"] else "PASS",
@@ -411,7 +470,7 @@ def review(p):
             "delta_com_x_mm": delta,
             "static_moment_magnitude_nm": abs(moment),
         },
-        expected={"moving_or_service_mm": 3, "internal_mm": 2},
+        expected={"moving_or_service_mm": 3, "internal_mm": 2, "connector_neighbors_mm": 0.5},
         effective_servo_span_mm=max(30.2, p.servo_span),
         grid=counts,
         gap_bounds=gaps,
@@ -432,7 +491,10 @@ def main():
     cli.add_argument("--profile", type=Path, help="JSON dimension overrides in mm")
     cli.add_argument("--out", type=Path, default=ROOT / "runs/mount")
     args = cli.parse_args()
-    p = Profile(**json.loads(args.profile.read_text())) if args.profile else Profile()
+    values = json.loads(args.profile.read_text()) if args.profile else {}
+    if args.profile and (not isinstance(values, dict) or values.get("board") != BOARD):
+        cli.error(f"Profile must specify board = {BOARD}")
+    p = Profile(**values)
     report = review(p)
     save(args.out / "summary.json", report)
     save(args.out / "profile.json", report["profile"])

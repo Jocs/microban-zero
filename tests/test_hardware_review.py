@@ -71,16 +71,63 @@ def test_hat_photo_rectification_only():
     assert bounds["J15"][0][1] < bounds["J3"][1][1]
 
 
-def test_joy_hat_includes_connector_projections():
-    from hardware.hat_review import photo_estimate
+def test_c1_carrier_registration():
+    from hardware.hat_review import check_mount
     from hardware.mount import Profile
 
-    p = Profile()
-    bounds = photo_estimate()["estimated_yz_bounds_mm"]
-    np.testing.assert_allclose(np.mean(bounds["J3"], axis=0), [p.j3_y, p.j3_z], atol=0.05)
-    for ref in ["J13", "J14", "J15"]:
-        (left, low), (right, high) = bounds[ref]
-        assert left >= p.hat_center_y - p.hat_length / 2 - p.edge_overhang
-        assert right <= p.hat_center_y + p.hat_length / 2
-        assert high <= p.hat_center_z + p.hat_width / 2 + p.edge_overhang
-        assert low >= p.hat_center_z - p.hat_width / 2
+    geometry = {
+        "outline_mm": [65, 30.9],
+        "mount_centers_mm": [[x - 0.005, y + 0.455] for x in (-29, 29) for y in (-11.5, 11.5)],
+    }
+    sockets = {
+        "J14": {"body_yz_mm": [[-26.845, -1.555], [-23.045, 8.445]], "bus": "TTL"},
+        "J3": {"body_yz_mm": [[-17.195, 1.495], [-13.395, 13.995]], "bus": "RS485"},
+    }
+    check_mount(geometry, 1, sockets, Profile())
+    with pytest.raises(ValueError, match="PCB"):
+        check_mount(geometry, 1.6, sockets, Profile())
+    with pytest.raises(ValueError, match="J14"):
+        check_mount(geometry, 1, sockets, Profile(j14_y=-29.745))
+
+
+@pytest.mark.parametrize(
+    ("ref", "pads", "bad_pin"),
+    [
+        ("J13", ["DATA", "+BATT", "GND"], 1),
+        ("J14", ["GND", "+5V", "DATA"], 2),
+        ("J14", ["GND", "+BATT", "Net-(J11-Pin_3)"], 3),
+        ("TH1", ["Net-(D4-K)", "+BATT"], 2),
+        ("R15", ["+3V3", "Net-(U11-SDO2)"], 1),
+    ],
+)
+def test_c1_rejects_wrong_pin(ref, pads, bad_pin):
+    from hardware.hat_review import C1_NETS, check_nets
+
+    footprints = {}
+    for net, pins in C1_NETS.items():
+        for contact in pins.split():
+            part, pin = contact.split(".")
+            footprints.setdefault(part, "")
+            footprints[part] += f'(pad "{pin}" (net 1 "{net}"))'
+    check_nets(footprints)
+    footprints[ref] = "".join(f'(pad "{i}" (net {i} "{net}"))' for i, net in enumerate(pads, 1))
+    with pytest.raises(ValueError, match=rf"{ref}\.{bad_pin} "):
+        check_nets(footprints)
+
+
+def test_c1_identity_is_consistent_across_diagnostics_and_mechanics():
+    import json
+
+    from hardware.compare import HERE
+    from hardware.mount import Profile
+    from hardware.mount_c1_step import ARCHIVE_SHA, STEP_NAME
+    from mb.diagnostics import hat
+
+    sources = json.loads((HERE / "sources.json").read_text())
+    production = sources["pollen-robotics/elec_RPI_Robot_HAT"]["sha256"]
+    assert Profile().board == hat.TEMPLATE["board"] == hat.C1
+    revision = hat.SILK[hat.C1]
+    base = f"production/{revision}_elec_RPI_Robot_HAT"
+    assert production[f"{base}_BOM.csv"] == hat.C1_BOM
+    assert production[f"{base}_STEP.zip"] == ARCHIVE_SHA
+    assert f"production/{STEP_NAME}" == f"{base}_STEP.step"

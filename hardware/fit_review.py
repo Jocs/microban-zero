@@ -17,6 +17,7 @@ from .ankle import Fit
 from .compare import HERE, verified_files
 from .drawing import draw
 from .hat_review import photo_estimate, production_check
+from .mount import Profile
 
 REFLECT = np.diag([1, -1, 1])
 LEN_TOL_MM = 0.01
@@ -160,6 +161,7 @@ def hat_outline(pcb):
         raise ValueError("Unexpected 40-pin connector orientation")
     mounts = j4[:2] - center + pads[:, :2] @ np.array([[0, 1], [-1, 0]])
     return {
+        "mount_origin_mm": (center + mounts.mean(0)).round(5).tolist(),
         "outline_mm": np.ptp(edge, axis=0).round(3).tolist(),
         "mount_centers_mm": mounts.round(3).tolist(),
         "u11_from_center_mm": (placement("U11")[:2] - center).round(3).tolist(),
@@ -227,7 +229,6 @@ def margins(boxes, hat):
             max(m[0, 1] for m in boxes["foot"]) - min(m[1, 1] for m in boxes["foot"])
         ),
         "fit": "BLOCKED",
-        "version_1_6": "UNVERIFIED",
     }
 
 
@@ -274,7 +275,7 @@ def review(urdf, pcb):
         result="PASS" if ok else "FAIL",
         expected={"xyz_mm": LEN_TOL_MM, "direction": DIR_TOL, "dimensions_mm": reference},
         observed_mm=dims,
-        hat_v14=hat,
+        hat_geometry=hat,
         envelope=envelope,
         poses=poses,
         visual_aabb_mm={k: [b.tolist() for b in group] for k, group in boxes.items()},
@@ -287,33 +288,31 @@ def review(urdf, pcb):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fetch", action="store_true")
-    parser.add_argument(
-        "--c1", action="store_true", help="另核 Pollen C1 板框、TTL 插座及 U11 生产记录"
-    )
+    parser.add_argument("--c1", action="store_true", help=argparse.SUPPRESS)  # Legacy invocation.
+    parser.add_argument("--compare-joy", action="store_true", help="另附 v1.4 板框及 v1.6 照片估位")
     args = parser.parse_args()
     sources = json.loads((HERE / "sources.json").read_text())
     if sources["Rhoban/microban"]["commit"] != ORIGIN["commit"]:
         raise ValueError("URDF and MJCF commits differ")
     joy = "elec_Zero_Robot_HAT_JoyandAI2_v1.4.kicad_pcb"
-    parts = ("robot.urdf", joy)
-    if args.c1:
-        parts += ("elec_RPI_Robot_HAT.kicad_pcb", "_BOM.csv", "_POS.csv")
+    prefix = "ASE01187-C1_elec_RPI_Robot_HAT_"
+    parts = ("robot.urdf", "elec_RPI_Robot_HAT.kicad_pcb", prefix + "BOM.csv", prefix + "POS.csv")
+    if args.compare_joy:
+        parts += (joy,)
     files = {f.name: f for f in verified_files(ROOT / "local/mech", args.fetch, parts)}
-    report = review(files["robot.urdf"], files[joy])
-    report["hat_commit"] = sources["JoyandAI/OpenMicroDuck"]["commit"]
-    report["hat_v16_photo"] = photo_estimate()
-    if args.c1:
-        pcb = files["elec_RPI_Robot_HAT.kicad_pcb"]
-        prefix = "ASE01187-C1_elec_RPI_Robot_HAT_"
-        report["pollen_c1"] = production_check(
-            pcb,
-            files[prefix + "BOM.csv"],
-            files[prefix + "POS.csv"],
-            hat_outline(pcb),
-            report["hat_v14"],
-        )
-        report["pollen_c1"]["commit"] = sources["pollen-robotics/elec_RPI_Robot_HAT"]["commit"]
-        print("C1", report["pollen_c1"])
+    pcb = files["elec_RPI_Robot_HAT.kicad_pcb"]
+    report = review(files["robot.urdf"], pcb)
+    report["hat_commit"] = sources["pollen-robotics/elec_RPI_Robot_HAT"]["commit"]
+    report["pollen_c1"] = production_check(
+        pcb, files[prefix + "BOM.csv"], files[prefix + "POS.csv"], report["hat_geometry"], Profile()
+    )
+    if args.compare_joy:
+        report["joy_comparison"] = {
+            "commit": sources["JoyandAI/OpenMicroDuck"]["commit"],
+            "v14_geometry": hat_outline(files[joy]),
+            "v16_photo": photo_estimate(),
+        }
+    print("ASE01187-C1 · PCB/BOM/POS + mount profile · PASS · hardware NOT_RUN")
     path = ROOT / "runs/fit"
     save(path / "summary.json", report)
     print(report["result"], report["observed_mm"], report["envelope"], path, flush=True)
