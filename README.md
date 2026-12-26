@@ -1,125 +1,121 @@
-# microban-zero
+# Microban Zero · 19 自由度双足人形机器人
 
-用 Mac 或 Linux CPU 查看 19 轴双足机器人，逐轴检查、运行 [MuJoCo](https://mujoco.org/) 物理仿真，并在 IMU 冻结时复查控制器的每一次输出。基于 [Rhoban Microban](https://github.com/Rhoban/microban) 的独立改型，目标硬件为 Radxa ZERO 3W 1 GB、[Pollen RPI Robot HAT C1](docs/hat.md)（BMI088）和 19 颗飞特 HD-1910-C001。
+[![CPU 自动验证](https://github.com/Jocs/microban-zero/actions/workflows/cpu.yml/badge.svg?branch=main)](https://github.com/Jocs/microban-zero/actions/workflows/cpu.yml)
+[复刻进度](docs/progress.md) · [下载试装包](https://github.com/Jocs/microban-zero/raw/main/hardware/print/microban-zero-trial.zip) · [打印与装配](hardware/print/README.md) · [项目目标](MVP.md)
 
-**目前可复现 M0 离线验收，并可查看[改型装配与打印件](hardware/print/README.md)。** MuJoCo 和训练任务使用[改型 CAD](docs/dynamics.md) 的 40 个结构件和 108 个硬件及线束占位，共享[仿真限位](docs/sweep.md)。质量、惯量和舵机响应为估算值，演示策略为 `MOCK`。没有可用的行走策略，没有实机运动入口。[进度与证据](docs/progress.md) · [设计与上游版本](docs/upstream.md) · [项目目标](MVP.md)
+Microban Zero 是一款可 3D 打印的双足人形机器人，独立复刻自 [Rhoban Microban](https://github.com/Rhoban/microban)。我们保留原机的头型、胸壳、四肢比例和 19 条关节轴线，只为飞特 HD-1910-C001、瑞莎 ZERO 3W 和 Pollen C1 的安装与走线做局部修改。[改型 CAD](models/cad/parts.json) 零位高度约 **32.7 cm**，整机估算质量约 **892 g**。
 
-## 在 Mac 和 Linux 上运行
+**M0 离线演示已完成，正在准备 M1 量规试印和左踝试装。** 你可以在电脑上分解模型、逐轴检查运动、观察浅蹲和故障保护。M2 步态尚未通过仿真验收，M3 实机部署尚未开始。[查看各阶段已完成和待完成的工作](docs/progress.md)
 
-需要 Git、Make 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。macOS 用 Xcode 命令行工具和 `brew install uv` 即可。Debian/Ubuntu 可安装 `git make libgl1 libglfw3` 后安装 uv。首次安装需联网，uv 会选择 Python 3.12。已在项目目录时跳过前两行。
+| [CAD 装配查看器](hardware/print/README.md) | [MuJoCo 物理仿真](docs/dynamics.md) |
+|:---:|:---:|
+| <img src="hardware/print/assembly.png" width="430" alt="改型 CAD 的零位装配，可隔离零件、分解和检查干涉"> | <img src="docs/images/inspector.png" width="430" alt="Mac 上的 MuJoCo 逐轴检查，青色高亮右膝带动的连杆"> |
+| 查看 40 个结构件及硬件占位 | 检查关节角、目标值与仿真限位 |
+
+## 快速开始
+
+**查看装配**　下载[试装包](https://github.com/Jocs/microban-zero/raw/main/hardware/print/microban-zero-trial.zip)，完整解压后用浏览器打开 `index.html`。拖动旋转，滚轮缩放，选择零件后可单独查看。无需安装 Python。
+
+**运行仿真**　在 Mac 或 Linux 上准备 Git、Make 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。macOS 安装 Xcode 命令行工具后可用 `brew install uv`。Debian / Ubuntu 还需 `libgl1` 和 `libglfw3`。
 
 ```sh
 git clone https://github.com/Jocs/microban-zero.git
 cd microban-zero
 make setup
-make demo
 make view
 ```
 
-`make setup` 按 `uv.lock` 安装到项目内的 `.venv/`，按提交和 SHA-256 核对本地模型。之后 M0 命令可离线运行，无需机器人、权重、PyTorch 或 CUDA。可直接用 `./mb --help`，也可执行 `source .venv/bin/activate` 后使用 `mb`。
+首次安装需要联网，`make setup` 会用 Python 3.12 创建 `.venv/`、安装锁定的依赖并校验模型。后续演示可离线运行，无需机器人或训练 GPU。没有图形桌面时，用下方的 `make sim-smoke` 和 `make simulate` 代替 `make view`。
 
-**无显示器的 Linux 或完整 CPU 检查**，在 setup 后依次运行
+### 在三维窗口里试一遍
+
+1. **检查关节**　默认固定骨盆，按 `←` / `→` 切换关节。青色标出运动部件，左上角显示舵机 ID、反馈角和目标角。按 `I` 返回逐轴检查。
+2. **观察浅蹲**　按 `F` 让机器人在重力下自由站立，按 `1` 停在第 175 帧。用鼠标拖动和滚轮观察双膝与脚底。
+3. **复现 IMU 冻结**　按 `2` 跳到第 400 帧，控制器停止发送新目标。按句点单步到第 401 帧，执行器被禁用。按 `4` 查看第 405 帧，数据已恢复，故障仍锁定。按空格继续，可看到机器人失去支撑后倾倒。
+
+| 其他按键 | 功能 |
+|---|---|
+| `空格` / `.` / `R` / `Esc` | 暂停或继续、单步、重置、退出 |
+| `1` / `2` / `3` / `4` | 定位到浅蹲、样本过期、故障锁定、恢复供数 |
+| `P` | 校验并回放日志，默认读取 `runs/demo/` |
+| `K` | 键盘模拟。按住 `S` 浅蹲，`W` 请求前进，`A` / `D` 请求转向，松开停止，`C` 回中 |
+
+`./mb run` 只启动键盘仿真，不能驱动实机。演示使用 `MOCK` 测试策略，`WALK` 表示控制器收到速度请求。[独立仿真验收](docs/progress.md#m2-步态训练与仿真验收)中，当前策略的前进和转向均未达标。
+
+### 运行测试和回放
+
+在仓库根目录执行。两种演示都运行 600 个控制周期，故障按预期触发才算通过。
 
 ```sh
 make lint
 make test
 make demo
-make sim-smoke
 make replay
+make sim-smoke
 make simulate
 ./mb replay runs/free/ticks.jsonl
 ```
 
-| 命令 | 观察结果 |
+| 想检查什么 | 如何看结果 |
 |---|---|
-| `make test` | pytest 检查映射、错误注入、标定、驱动、物理与策略接口。测试只用假设备。 |
-| `make demo` | 50 Hz 虚拟时钟，12 秒共 600 帧，模拟总线乱序回包。输出到 `runs/demo/` 下的 `report.html`、`ticks.jsonl` 和 `summary.json`。 |
-| `make sim-smoke` | 固定骨盆做 19 个小角度脉冲，另一次释放基座验证重力和双足接触。生成并回读 `runs/sim/scene.xml`，结果在 `runs/sim/summary.json`。 |
-| `make replay` | 重新计算所有帧，校验状态、原因、目标和编码。另在内存中改动第 175 帧，必须检出差异。 |
-| `make simulate` | 真实 CPU MuJoCo 自由基座、2 ms 步长，共 6,000 步。用仿真反馈执行相同故障脚本，输出 `runs/free/report.html`。 |
+| 模拟总线、IMU 和控制逻辑 | `make demo` 生成 `runs/demo/report.html`。切换关节、拖动时间轴，对照目标与反馈。 |
+| 关节方向、重力和接触 | `make sim-smoke` 逐轴施加小幅目标，再释放基座检查双足触地。模型和摘要在 `runs/sim/`。 |
+| 自由基座物理仿真 | `make simulate` 用 MuJoCo 推进 6,000 步。打开 `runs/free/report.html`，或运行 `./mb view --mode replay --directory runs/free`。 |
+| 控制输出能否复现 | `make replay` 默认重算模拟总线日志。最后一条命令重算物理日志。两次都应检出对第 175 帧的故意改动。 |
 
-报告在运行后生成。Mac 可运行 `open runs/demo/report.html` 或 `open runs/free/report.html`，Linux 桌面使用 `xdg-open`。报告无需服务器。切换关节、拖动时间轴或点击事件，可比较目标与反馈，查看重力投影、样本年龄、状态和工作超时。再次运行会更新默认目录，可用 `./mb demo --out runs/trial` 另存。
+Mac 可用 `open runs/free/report.html`，Linux 桌面可用 `xdg-open runs/free/report.html`。报告可离线查看。更新模型后请重新生成日志和策略，旧版本不能混用。
 
-## 三维检查
+## 硬件与复刻范围
 
-![Mac 上的 MuJoCo 窗口，右膝选中，青色为刚体高亮](docs/images/inspector.png)
+[原版 Microban](https://github.com/Rhoban/microban/blob/d0a128d180ecfce69eaaf31b295a0fce31280bfd/README.md) 使用 Raspberry Pi Zero 2 W 和 Dynamixel XL330。下表是本项目的目标配置。**左踝试装先准备两颗同批舵机**，先核实尺寸、线序和固件，再决定整机采购。
 
-*本机实际渲染。模型外形来自 Rhoban / Marc Duclusaud，配色、关节高亮和界面由本项目实现。截图按 CC BY-NC-SA 4.0 提供。*
+| 部件 | 整机计划 | 试装前核对 |
+|---|---:|---|
+| [飞特 HD-1910-C001](docs/servo.md) | 19 颗 | 每腿 6 轴、每臂 3 轴、头部 1 轴。先量壳孔、双盘间距、螺钉凸高和出线空间。 |
+| [Radxa ZERO 3W](docs/cad-torso.md) | 1 块 | 1 GB、已焊 40 针排针，另备 64 GB TF 卡。与 HAT 一起竖装在前胸，复核排针插合和板间净空。 |
+| [Pollen RPI Robot HAT C1](docs/hat.md) | 1 块 | 确认 `ASE01187-C1` 丝印、U11 实贴 BMI088、R33 贴装和 J14 转接线。暂不另购 IMU。D1 使用不同芯片。 |
+| [3D 打印结构件](hardware/print/README.md) | 40 件 | 另附 3 个量规。紧固件长度、垫片和支撑配合待实测。 |
+| [供电与保护](docs/hardware.md#接线核查表) | 1 套 | 台架先用限流电源。整机计划使用受保护的 2S 电池、稳压逻辑电源、独立动力分支和硬件急停。 |
 
-`make view` 默认固定骨盆，青色标出当前关节所带动的连杆。左上角显示名称、舵机 ID、角度、目标、仿真限位、帧号与状态。鼠标拖动旋转，滚轮缩放。
+**不要从 HAT 给 19 颗舵机集中配电。** C1 的 J13/J14 共用三针 TTL 总线，J3/J11 为四针 RS-485。接线前按[板卡核验指南](docs/hat.md#核对-c1-接口)逐线检查。模拟故障锁定不能验证硬件断电。
 
-| 操作 | 作用 |
-|---|---|
-| I、← / → | 进入逐轴模式，切换所选关节。回放中方向键只改变观察对象。 |
-| 空格、句点、R、Esc | 暂停或继续、单步、重置当前仿真、退出。 |
-| P | 先核对日志再回放控制输出。默认将模拟总线记录施加到固定骨盆模型。 |
-| F | 启动无支撑的自由基座演示，观察浅蹲、指令与故障后的失稳。 |
-| 1 / 2 / 3 / 4 | 依次定位到第 175、400、401、405 帧并暂停。回退时从初态重新步进。 |
-| K | 键盘模拟。按住 S 浅蹲、W 请求前进、A / D 请求转向，松开停止，C 回中。 |
+## 从量规到整机
 
-```sh
-./mb view --mode free --at 400
-./mb view --mode replay --directory runs/free
-./mb run
-```
+1. **核孔**　先下载 [00 号量规盘](https://github.com/Jocs/microban-zero/raw/main/hardware/print/00_gauges_01.3mf)，按 100% 比例试印。用实物核对舵机壳、舵盘和板孔，填写[测量记录](hardware/measurements.template.json)的本地副本。
+2. **断电试装**　按[左踝与双腿](docs/cad-legs.md)、[躯干与板卡](docs/cad-torso.md)、[双臂与头部](docs/cad-upper.md)的顺序复核。试装包含装配 STEP、单件 STEP / STL、分盘 3MF 和 `BOM.md`。原充电板与颈部机构干涉，不能直接装回。
+3. **检查行程**　装配查看器保留标有 × 的干涉姿态。MuJoCo 使用[收窄后的仿真限位](docs/sweep.md)，例如膝关节上限由 1.90 调为 1.24 rad。**打印件仅供试装，仿真限位不得写入实机标定。**
 
-第一条在失效帧暂停，按句点进入锁定。第 400 帧沿用上次目标，禁止新目标。第 401 帧连续两轮失效，锁定并在仿真中禁用执行器。第 405 帧 IMU 恢复，仍然锁定。无支撑时机器人会倒下。仿真禁用不等于实机急停，实机必须独立验证动力切断和看门狗。
+<details>
+<summary>从参数化 CAD 重建打印件和仿真模型</summary>
 
-`WALK` 表示已接受速度请求。MOCK 仅给出可识别的小幅关节响应。图形界面跟随物理步进，主机繁忙时播放可能变慢。虚拟时间和 Mac 工作耗时都不能作为板端性能依据。
-
-## 3D 打印与装配
-
-[试印包下载](https://github.com/Jocs/microban-zero/raw/main/hardware/print/microban-zero-trial.zip) · [只打印首盘量规](hardware/print/00_gauges_01.3mf) · [分件、装配与改尺寸](hardware/print/README.md) · [参数化源文件](hardware/cad)
-
-解压后打开 `index.html` 即可查看和分解整机。全套 **40 个结构件和 3 个量规**，提供单件 STEP、STL 和分盘 3MF。以 [Microban 原装配 STEP](https://github.com/Rhoban/microban/blob/d0a128d180ecfce69eaaf31b295a0fce31280bfd/cad/microban.step) 为底稿，保留原头型、封闭胸壳、四肢和脚底，局部调整 HD-1910-C001 配合面与线窗。ZERO 3W 和 Pollen C1 沿用原前胸四柱竖装。先核孔，再试印单侧踝。
-
-```sh
-make cad ARGS=--gauges
-make cad ARGS=--fetch
-open runs/cad/index.html
-```
-
-**打印件仅供断电试装。** 装配查看器保留原范围内的碰撞反例，选带 × 的姿态可定位。MuJoCo 使用收窄后的范围，例如左右膝上限从 1.90 调为 1.24 rad。扫描未覆盖所有组合，不能将仿真角度写入实机标定。
-
-### 从 CAD 复核物理模型
-
-日常查看无需重建。改机械参数时，使用与打印件相同的 `--dimensions`，分别运行 `make dynamics ARGS=--fetch` 和 `make sweep ARGS=--fetch`。前者导出网格、碰撞体和惯量，后者扫描单轴及组合姿态。默认写入 `runs/`，不覆盖仓库内的[已审阅模型](models/cad)。[参数化重建和复核](docs/dynamics.md) · [扫描结果](docs/sweep.md)
-
-要检查自由基座仿真中的实际姿态，先运行 `make simulate`，再运行 `make sweep ARGS="--fetch --feedback runs/free/ticks.jsonl"`。程序用锁定前 401 帧的关节反馈复查 CAD 干涉，结果写入 `runs/free/cad_feedback.json`。这项检查只覆盖采样姿态。
-
-升级后请重新运行 `make demo`、`make simulate` 生成回放。旧日志、旧检查点和旧策略包与新模型不兼容。
-
-## 采购与试装前先核对三项
-
-完成 `make setup` 后运行。首次获取图纸、STEP 和 PCB 需要联网，以后可去掉 `--fetch`。原始文件留在 `local/mech/`。
+机械基准为 [Microban 原装配 STEP](https://github.com/Rhoban/microban/blob/d0a128d180ecfce69eaaf31b295a0fce31280bfd/cad/microban.step)。[参数化源文件](hardware/cad/)只修改必要的配合面、支撑和走线。首次获取资料需要联网，缓存后可去掉 `--fetch`。
 
 ```sh
 make servo-check ARGS=--fetch
 make fit-review ARGS=--fetch
 make hat-step ARGS=--fetch
 make cad ARGS=--fetch
-open runs/servo/index.html runs/fit/index.html runs/cad/index.html
+make dynamics ARGS=--fetch
+make simulate
+make sweep ARGS="--fetch --feedback runs/free/ticks.jsonl"
 ```
 
-| 项目 | 如何判断 |
+打开 `runs/cad/index.html` 查看重建结果。最后一步用锁定前 401 帧的关节反馈复查 CAD 干涉。默认输出写入 `runs/`，不会切换仿真版本。修改尺寸时按[动力学重建指南](docs/dynamics.md)统一传入 `--dimensions`，先审阅新模型和限位，再生成对应的仿真日志。
+
+</details>
+
+## 参与复刻
+
+| 方向 | 从这里开始 |
 |---|---|
-| [HD-1910-C001 舵机](docs/servo.md) | 以 HD 尺寸图定安装孔。STEP 内部名为 HL，24 个孔位已交叉复核。打印 A4 核对页，先量同批两颗，避免按 HL 接线或选螺钉。 |
-| [主控与 HAT](docs/cad-torso.md) | 沿用前胸 58 × 23 mm 孔位。试配板间净距 10 mm、J14 预成型短弯线。先核排针插合、焊脚、插头与电池占位，重测 IMU 安装方向。`make mount` 仅复现旧背板方案。 |
-| [板载 IMU](docs/hat.md) | 核对 `ASE01187-C1` 和 U11 BMI088。用 `./mb imu identify local/hat/board.json --template` 新建待填记录。D1 的 U12 需要另一驱动，当前拒绝。 |
+| 板端诊断与逐机标定 | [C1 选型依据](docs/fanhao.md) · [只读诊断](docs/diagnostics.md) · [分段标定](docs/diagnostics.md#只读舵机与分段标定)。`./mb doctor` 默认仅检查软件和系统信息。 |
+| 控制与仿真 | [关节表](configs/joints.json) · [控制器](src/mb/control.py) · [策略接口](src/mb/policy.py)。步态策略采用 63 维输入、18 维输出，头部 ID 51 独立保持。 |
+| 训练与部署 | [训练及 ONNX 导出](docs/training.md) · [实机验收目标](docs/progress.md#m3-板端部署与整机验收)。`make train-smoke` 可在 CPU 上检查任务。`make export` 未指定检查点时生成测试网络。 |
 
-**先买两轴台架用量。** [fanhao375 的首台记录与接线模型所用板号不同](docs/fanhao.md)。请卖家提供当批 C1 正反面和 U11 近照，核对 R33 贴装、排针高度和转接线两端针序。准备 ZERO 3W 1 GB、64 GB TF、C1 各一，同批 HD-1910-C001 两颗、限流电源和独立急停。HAT 刚性固定在躯干，暂不买独立 IMU。
+欢迎提交 [Issue](https://github.com/Jocs/microban-zero/issues) 或 Pull Request。请注明版本、复现步骤和测试环境。试装反馈请附尺寸、照片和干涉位置。机械改动应保留原版轮廓与轴线，并说明需要解决的具体装配问题。请勿提交逐机标定、模型权重或原始运行目录。
 
-**接线注意**　C1 的 J13/J14 共用一路三针 TTL，J3/J11 为四针 RS485。三针口的 +BATT 与降压输入相连，禁止经 HAT 给 19 轴分配动力。先做[断电导通和分支保护检查](docs/hardware.md#接线核查表)。供电和承力仍待实物验证。
+## 致谢与许可
 
-## 从离线验证到装机
+原作 [Microban](https://github.com/Rhoban/microban) 由 Rhoban 团队的 Marc Duclusaud 设计，© 2026 Marc Duclusaud。本项目参考了 Rhoban 的训练任务、智伴熊猫 MOZI、OpenMicroDuck 和 fanhao375 的复刻记录。详见[上游版本与修改说明](docs/upstream.md)。
 
-1. [机械与接线](docs/hardware.md) · `make ankle` 生成左踝试装草模，`open runs/ankle/index.html` 查看。首次需要下载独立几何依赖。缺少实物尺寸时禁止投产。
-2. [板端诊断与逐机标定](docs/diagnostics.md) · `./mb doctor` 只检查软件。运行 `./mb calibrate audit configs/calibration.template.json` 应返回 2。实测记录另存到 `local/`，保留空模板。只有确认芯片、固件和引脚后再按指南进行台架检查。
-3. [训练和策略导出](docs/training.md) · `make train-smoke` 检查任务，`make export` 默认生成测试网络。显式给定本项目检查点才导出 PPO。`make sim-accept` 执行 30 组完整动作验收，任何未达标工况都保留并返回非零。
-4. **部署与实机验收尚未开放。** 目前 `mb run` 仅支持仿真。CPU 上的小样本优化、固定骨盆动作、影子推理均不能授权运动。必须先完成实物标定、受保护台架和独立仿真验收。
-
-## 代码和许可
-
-- [关节表](configs/joints.json)定义 19 轴映射、限速和扫描范围。运行时按[扫描清单](models/cad/sweep.json)收窄仿真角域。前 18 个对应策略，头部 ID 51 独立保持。内部使用 m、s、rad，躯干坐标前左上。
-- [控制逻辑](src/mb/control.py)由模拟、物理和回放共享。[策略接口](src/mb/policy.py)固定 FP32、batch 1、63 输入、18 输出。[测试](tests/)和 [CPU 工作流](.github/workflows/cpu.yml)不接触硬件。
-- [软件 GPL v3](LICENSE)。机械派生资料适用 CC BY-NC-SA 4.0。上游资产、第三方许可和修改范围见[来源说明](docs/upstream.md)。请勿提交私有标定、下载的模型、检查点及原始运行目录。
+本仓库软件采用 [GPL-3.0](LICENSE)。基于 Microban 的机械设计、派生模型、相关图片和文档按 [CC BY-NC-SA 4.0](LICENSES/CC-BY-NC-SA-4.0.txt) 分享。请保留署名和修改说明，按相同许可分享派生作品。商业使用相关机械资料前请联系权利人。
