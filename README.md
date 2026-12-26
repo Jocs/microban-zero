@@ -67,9 +67,28 @@ make simulate
 
 `WALK` 表示已接受速度请求。MOCK 仅给出可识别的小幅关节响应。图形界面跟随物理步进，主机繁忙时播放可能变慢。虚拟时间和 Mac 工作耗时都不能作为板端性能依据。
 
+## 采购与试装前先核对三项
+
+完成 `make setup` 后运行。首次获取图纸、STEP 和 PCB 需要联网，以后可去掉 `--fetch`。原始文件留在 `local/mech/`。
+
+```sh
+make servo-check ARGS=--fetch
+make fit-review ARGS="--fetch --c1"
+make mount
+open runs/servo/index.html runs/fit/index.html runs/mount/index.html
+```
+
+| 项目 | 如何判断 |
+|---|---|
+| [HD-1910-C001 舵机](docs/servo.md) | 以 HD 尺寸图定安装孔。STEP 内部名为 HL，24 个孔位已交叉复核。打印 A4 核对页，先量同批两颗，避免按 HL 接线或选螺钉。 |
+| [主控与 HAT](docs/mount.md) | 原竖放投影总余量仅 0.6 mm，改为上胸横装。直出线向后加深 57 mm，预成型侧出线可试 49 mm。按实测外形复算，再试制。 |
+| [板载 IMU](docs/hat.md) | v1.6 公开图可见 U11，顶标不清。用 `./mb imu identify local/hat/board.json --template` 新建空记录。备选 Pollen C1 的生产资料列出 BMI088，另核转接线。 |
+
+上述几何检查不改变 M0 动力学模型。实物、供电和承力均待验证。
+
 ## 从离线验证到装机
 
-1. [机械与接线](docs/hardware.md) · `make ankle` 生成左踝试装草模，`open runs/ankle/index.html` 查看。首次需要下载独立几何依赖。`make fit-review ARGS=--fetch` 获取原 URDF 和 v1.4 PCB，生成 `runs/fit/index.html`。缺少实物尺寸时禁止投产。
+1. [机械与接线](docs/hardware.md) · `make ankle` 生成左踝试装草模，`open runs/ankle/index.html` 查看。首次需要下载独立几何依赖。缺少实物尺寸时禁止投产。
 2. [板端诊断与逐机标定](docs/diagnostics.md) · `./mb doctor` 只检查软件。运行 `./mb calibrate audit configs/calibration.template.json` 应返回 2。实测记录另存到 `local/`，保留空模板。只有确认芯片、固件和引脚后再按指南进行台架检查。
 3. [训练和策略导出](docs/training.md) · `make train-smoke` 检查任务，`make export` 默认生成测试网络。显式给定本项目检查点才导出 PPO。`make sim-accept` 执行 30 组完整动作验收，任何未达标工况都保留并返回非零。
 4. **部署与实机验收尚未开放。** 目前 `mb run` 仅支持仿真。CPU 上的小样本优化、固定骨盆动作、影子推理均不能授权运动。必须先完成实物标定、受保护台架和独立仿真验收。

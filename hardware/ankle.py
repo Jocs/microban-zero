@@ -31,6 +31,10 @@ class Fit:
     face_span: float = 29
     disc_diameter: float = 16
     pcd: float = 12
+    # Screw envelope is provisional. The HD drawing specifies only the disc faces.
+    head_od: float = 5
+    front_projection: float = 0.8
+    rear_projection: float = 0.4
     center_clearance: float = 6.2
     pass_hole: float = 2.2
     plate: float = 2.4
@@ -49,6 +53,8 @@ class Fit:
             self.center_clearance + self.pass_hole < self.pcd < self.disc_diameter - self.pass_hole
         ):
             raise ValueError("分度圆、过孔与中心避空重叠")
+        if self.head_od >= self.center_clearance:
+            raise ValueError("中心螺钉无法穿过叉板避空孔")
         if not (
             self.depth + 1 < self.face_span
             and self.shaft_offset < self.length / 2
@@ -60,6 +66,10 @@ class Fit:
             raise ValueError("后支撑桥超出足底")
         if self.plate >= self.sole_depth or self.plate >= self.bridge_height:
             raise ValueError("板厚超出支撑高度")
+
+    @property
+    def installed_span(self):
+        return self.face_span + self.front_projection + self.rear_projection
 
 
 def pose(pitch_deg, roll_deg):
@@ -136,9 +146,8 @@ def assembly(d):
             disc_thick = face - d.depth / 2 - 0.4
             disc = bore(0, sign * (face - disc_thick / 2), 0, d.disc_diameter, disc_thick)
             disc -= bore(0, sign * face, 0, 3, disc_thick * 3)
-            heads = bore(
-                0, sign * (face + (0.4 if sign > 0 else 0.2)), 0, 5, 0.8 if sign > 0 else 0.4
-            )
+            projection = d.front_projection if sign > 0 else d.rear_projection
+            heads = bore(0, sign * (face + projection / 2), 0, d.head_od, projection)
             for i, (x, h) in enumerate(pattern(d.pcd)):
                 arm -= bore(x, y, h, d.pass_hole, wall + 2)
                 disc -= bore(x, sign * face, h, 1.6, disc_thick * 3)
@@ -224,6 +233,9 @@ def analyze(parts, fit):
         "kind": "PROXY",
         "units": "mm",
         "production_allowed": False,
+        "servo_reference": "HD-1910-C001 drawing; provisional screw and cable envelopes",
+        "installed_span_mm": fit.installed_span,
+        "radial_head_clearance_mm": (fit.center_clearance - fit.head_od) / 2,
         "dimensions": asdict(fit),
         "source_sha256": digest,
         "parameters_sha256": params,

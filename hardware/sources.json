@@ -33,7 +33,17 @@
       "cad/XL330.STEP": "0418c119790afa279d346c42a304c26411c5d06b3e863550621b1168dbbfb916",
       "cad/parts/V2/ankle_left.stl": "a4841f84936d7614f90fae38a65600adbc3cddd51c25b0e05db4ca121cdb07e5",
       "hardware_spec/hardware/elec_Zero_Robot_HAT_JoyandAI2_v1.4.kicad_pcb": "988f3c08b006266592972d21ce374b446cb6cd8d60966ca437176588ba519eb9",
+      "hardware_spec/servo/HD-1910M-C001-drawing-20260902.pdf": "250f746137032df602705d6b22326b788cb9d92e1c63456a07c7f92f643befda",
+      "hardware_spec/servo/HL-2915-C002_HL-2909-C001串型规格书-20260227.pdf": "70a9404137358fdcc51e7824ef8b4d4195a87403114e2ca966fbf112add011a0",
       "hardware_spec/servo/HD-1910-C001串型规格书-20260907.pdf": "aafd3b6a03f4902f74164bf49091d88c01418b12ddf7d5f8118cbc763f03f9a9"
+    }
+  },
+  "pollen-robotics/elec_RPI_Robot_HAT": {
+    "commit": "88d51faf7f5fcc845d2e3b42d4f05ebb98b963b9",
+    "sha256": {
+      "elec_RPI_Robot_HAT.kicad_pcb": "26c6d77af6a650c8f601edede4389699ca4ebb942763842d60b4c2c5cc1e2cb5",
+      "production/ASE01187-C1_elec_RPI_Robot_HAT_BOM.csv": "329f78533e4d0cc7a066cc430cdc8605aa0ab78a279db33baf716f31bc38bbd9",
+      "production/ASE01187-C1_elec_RPI_Robot_HAT_POS.csv": "fd01d2b304dcbb460702040fd4624e1b8d5d3234741d0fef0c2b5beb6f504d45"
     }
   },
   "ftservo/ftservo-wiki": {
@@ -43,6 +53,7 @@
       "docs/products/models/hd-1910-c001/images/drawing.webp": "caef5c91671a8613a683cfaedc389bc2facb3539418a3bab9adc459f612813fe",
       "docs/products/models/hd-1910-c001/images/interface.webp": "dbc3cd01180a6bbbebefce471665944f3d6d6b9baf09b7ffed85eecbf9308610",
       "docs/products/models/hd-1910-c001/main.md": "f17cf58e49d45cee349534e15acfa1c39a2e8f86a425b5411244233f1245b715",
+      "docs/products/models/hd-1910-c001/manifest.json": "b46bcd525ddb1f33381b4a15dbd6b350f452dc678fd4a6fdd9c022dfd62ded48",
       "docs/products/models/hd-1910-c001/mechanical.md": "cfc9a5b62952b8234ed93008a1f652b26684986dbbff918fd217a470d2846ec8"
     }
   }

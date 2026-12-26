@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HD-1910-C001 · 到货核对</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eaf0f2;color:#123344;font:14px/1.5 system-ui,sans-serif}
+main{max-width:800px;margin:24px auto;padding:32px 40px;background:white}
+header,section{display:flex;align-items:center;justify-content:space-between;gap:16px}
+header{border-bottom:2px solid;padding-bottom:12px}h1{font-size:25px;margin:2px 0}
+b{color:#086962}small{font:600 12px ui-monospace,monospace;letter-spacing:1px;color:#086962}
+button{font:inherit;padding:7px 16px;border:0;background:#124759;color:white;border-radius:5px;cursor:pointer;white-space:nowrap}
+h2{margin:18px 0 8px;font-size:16px}p{margin:8px 0}
+aside{border-left:3px solid #c87632;padding-left:12px;margin:14px 0;color:#78370a}
+figure{text-align:center;margin:0;min-width:0}figcaption{color:#426172;font-size:12px}
+svg{display:block;margin:auto;max-width:100%;height:auto;stroke:#163a4c;fill:none;stroke-width:.16}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{border:1px solid #b6c7ce;padding:6px 9px;text-align:left}
+th{font-weight:600}th:nth-child(n+3){width:17%}
+footer{margin-top:18px;color:#486373;font-size:12px}
+@media screen and (max-width:650px){main{padding:20px;margin:0}h1{font-size:21px}section{flex-wrap:wrap;justify-content:center}th,td{padding:4px 3px}}
+@page{size:A4;margin:14mm}
+@media print{body,main{margin:0;padding:0;background:white}button{display:none}main{max-width:none}svg{max-width:none}section{flex-wrap:nowrap}table{page-break-inside:avoid}td{height:8.4mm}}
+</style>
+<main>
+<header><div><small>MICROBAN ZERO　 /　 M1</small><h1>HD-1910-C001 到货核对</h1></div>
+<button onclick="window.print()">打印 A4</button></header>
+<p><b>__RESULT__ · 安装图与 STEP 几何比对</b>　两面共 24 孔，最大孔心偏差 __DEVIATION__ mm。<br>样件初筛　__SAMPLE__</p>
+<aside>STEP 内部名称 __INTERNAL__，型号待确认。纸样仅供目视比对，不作钻孔模板。请断电核对铭牌与插头，禁止用 HL 资料接线或选螺钉。</aside>
+<h2>01　名义轮廓与比例检查</h2>
+<section>
+<figure>
+<svg width="48mm" viewBox="-30 -16 48 32" aria-label="双盘孔位投影">
+<rect x="-24.5" y="-10" width="34" height="20" rx=".8"/>
+<circle r="8"/><g stroke="#107871" stroke-dasharray=".8 .6"><circle r="6"/><path d="M-26 0H12M0 -13V13"/></g>
+__BORES__
+</svg><figcaption>正视 · 壳孔与盘孔</figcaption></figure>
+<figure>
+<svg width="43mm" viewBox="-22 -16 43 32" aria-label="壳体与盘面轴向投影">
+<rect x="-11.5" y="-10" width="23" height="20"/>
+<path d="M-11.5 -8H-14.5V8H-11.5 M11.5 -8H14.5V8H11.5"/>
+<path d="M-14.5 -2.5H-14.9V2.5H-14.5 M14.5 -2.5H15.3V2.5H14.5" stroke="#bd5f26"/>
+<path d="M-18 0H18" stroke="#107871" stroke-dasharray=".8 .6"/>
+</svg><figcaption>侧视 · 橙色为暂定凸出</figcaption></figure>
+<figure>
+<svg width="57mm" viewBox="-3 -16 57 32" aria-label="50 毫米横向和 20 毫米纵向比例尺">
+<path d="M0 -10V10 H50 M-2 -10H2 M-2 0H2 M-2 10H2 M10 7V11 M20 7V11 M30 7V11 M40 7V11 M50 6V11"/>
+<text x="5" y="2" font-size="3.5" stroke="none" fill="#163a4c">50 × 20 mm</text>
+</svg><figcaption>量两轴中心线间距</figcaption></figure>
+</section>
+<p>打印选 A4、100% 原始比例，关闭适应页面和页眉页脚。先用卡尺量比例尺，屏幕和未校准打印件均不能判定公差。</p>
+<h2>02　双轴样件记录　·　单位 mm</h2>
+<table>
+<thead><tr><th>测量项</th><th>核对值</th><th>样件 A</th><th>样件 B</th></tr></thead>
+<tbody>
+<tr><td>批次 / 序列号</td><td>记录铭牌</td><td></td><td></td></tr>
+<tr><td>壳体长 × 宽 × 厚</td><td>34 × 20 × 23</td><td></td><td></td></tr>
+<tr><td>轴心至壳体近端</td><td>9.5</td><td></td><td></td></tr>
+<tr><td>壳孔中心距 / 孔径</td><td>30 × 16 / Ø1.6</td><td></td><td></td></tr>
+<tr><td>盘外径 / 分度圆直径</td><td>Ø16 / Ø12</td><td></td><td></td></tr>
+<tr><td>两面各自孔数 / 孔径</td><td>8 / Ø1.6</td><td></td><td></td></tr>
+<tr><td>双盘外距，避开中心螺钉</td><td>29</td><td></td><td></td></tr>
+<tr><td>主 / 从螺钉头直径</td><td>5 / 5 暂定</td><td></td><td></td></tr>
+<tr><td>主 / 从相对盘面凸出</td><td>0.8 / 0.4 暂定</td><td></td><td></td></tr>
+<tr><td>含螺钉总宽</td><td>30.2 暂定</td><td></td><td></td></tr>
+<tr><td>插头包络 / 线束弯曲半径</td><td>按实测记录</td><td></td><td></td></tr>
+<tr><td>装盘及装线质量（g）</td><td>按实测记录</td><td></td><td></td></tr>
+</tbody></table>
+<footer>测量人 __________________　日期 ______________　仪器 _____________________<p>依据飞特 HD-1910-C001 尺寸图。螺纹、有效深度、回差、接线方向和供电必须另外复核。记录填入 hardware/measurements.template.json 的本地副本，详见 docs/servo.md。</p></footer>
+</main></html>

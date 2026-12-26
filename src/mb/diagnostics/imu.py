@@ -7,6 +7,7 @@ import time
 import numpy as np
 
 ACC, GYRO = 0x19, 0x68
+CHIP_IDS = {hex(ACC): "0x1e", hex(GYRO): "0xf"}
 # Address, register, value, writable mask. 100 Hz, ±3 g, ±500 deg/s, XYZ stream, no tag.
 SETTINGS = (
     (ACC, 0x7C, 0, 255),
@@ -27,8 +28,8 @@ def probe(bus):
         try:
             result[hex(device)] = hex(bus.read_byte_data(device, 0))
         except OSError as exc:
-            result[hex(device)] = str(exc)
-    return {"chip_ids": result, "matches_bmi088": result == {"0x19": "0x1e", "0x68": "0xf"}}
+            result[hex(device)] = f"read error: {exc}"
+    return {"chip_ids": result, "matches_bmi088": result == CHIP_IDS}
 
 
 def prepare(bus, *, initialize=False):

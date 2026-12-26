@@ -8,19 +8,19 @@
 
 ```sh
 source .venv/bin/activate
-python -m pytest -q tests/test_diagnostics.py
+python -m pytest -q tests/test_diagnostics*.py tests/test_hat.py
 mb doctor
 mb calibrate audit configs/calibration.template.json
 ```
 
-最后一条预期退出码 2。空模板没有实测值。缺少必填参数也只显示帮助并返回 2。设备读写异常、数据错误或命令失败返回非零。采集命令接受 `--output 新文件.jsonl`，默认在 `runs/diagnostics/` 保存原始记录及同名 `.summary.json`。摘要中的 `CAPTURED` 仅表示完成采集。观察串口数据时保留 `tx` 和 `rx` 十六进制包及单调时间戳，失败时检查 `valid` 和摘要中的 `reason`。
+最后一条预期退出码 2。空模板没有实测值。缺少必填参数也只显示帮助并返回 2。设备读写异常、数据错误或命令失败返回非零。定时采样和串口读取命令接受 `--output 新文件.jsonl`，默认在 `runs/diagnostics/` 保存原始记录及同名 `.summary.json`。摘要中的 `CAPTURED` 仅表示完成采集。观察串口数据时保留 `tx` 和 `rx` 十六进制包及单调时间戳，失败时检查 `valid` 和摘要中的 `reason`。
 
 ## 核对板卡，再读 IMU
 
 1. 断电核对板号、芯片丝印、线序和逻辑电源，确认防回灌、硬件急停与承重夹具。先只给逻辑部分供电。记录 10 次冷启动，按[瑞莎引脚说明](https://docs.radxa.com/zero/zero3/hardware-design/hardware-interface)核对实际设备树。逐项排查 UART2 的引导输出、console、serial-getty 和其他总线进程。I²C3 M0 的物理 3/5 脚可能与 M1 的 FUSB302 共用控制器。不要直接套用其他镜像或设备树。
 2. `mb doctor --bus /dev/i2c-3 --port /dev/ttyS2` 查看软件版本、内核命令行及指定节点权限。它不打开设备、不更改系统，仍须实测启动电平和换向。
-3. [JoyandAI 物料页](https://www.makerobots.cn/tutorial/openmicroduck/v2.0/bring-up/bom)列出板载 IMU 和独立转接板。v1.6 上的芯片及路由仍待实物确认。仅当板卡资料支持 BMI088 双地址时，用 `mb imu probe --bus /dev/i2c-3` 读取 0x19、0x68 的 0x00，预期 0x1E、0x0F。不扫描其他地址。读错或不符时停止，保留板照和实际读数。
-4. 已核实芯片后，单独执行 `mb imu bench --driver bmi088 --bus /dev/i2c-3 --seconds 60`。此命令会初始化传感器易失寄存器，设置 100 Hz、±3 g、±500°/s，回读确认。静置记录零偏候选、噪声及首尾温差和角速度漂移。加速度 DRDY 和陀螺 FIFO 同时有数据才计新帧。检查 `fresh_hz`、无新样本轮询数、丢帧、溢出和间隔分位数。时间取主机读开始和接收时刻，未确定芯片实际采样与滤波延迟。错误、短读或丢帧需排查再测。
+3. JoyandAI v1.6 的 U11 顶标在官方接线图中不可辨。先按[逐板采证说明](hat.md)核查生产 BOM、板照、芯片顶标和走线。用 `mb imu identify local/hat/board.json --template` 新建空记录。适用板型、Pollen C1 备选与证据边界见该页。通用命令 `mb imu probe --bus /dev/i2c-3` 仅双读 0x19、0x68 的 0x00，预期 0x1E、0x0F，不扫描、不自动切换驱动，也不绑定板卡身份。
+4. 逐板采证后执行 `mb imu bench --driver bmi088 --bus /dev/i2c-3 --board local/hat/board.json --evidence local/hat/id.json --seconds 60`。保留两个证据参数，省略两者会走通用 BMI088 模式，仅适用于已独立核实的传感器。任一模式在写入前均重新双读，身份失配立即停止。此命令会初始化传感器易失寄存器，设置 100 Hz、±3 g、±500°/s，回读确认。静置记录零偏候选、噪声及首尾温差和角速度漂移。加速度 DRDY 和陀螺 FIFO 同时有数据才计新帧。检查 `fresh_hz`、无新样本轮询数、丢帧、溢出和间隔分位数。时间取主机读开始和接收时刻，未确定芯片实际采样与滤波延迟。错误、短读或丢帧需排查再测。
 
 ### 六面与独立复查
 

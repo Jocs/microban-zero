@@ -13,7 +13,7 @@ from pathlib import Path
 from mb.records import JsonLog, save
 from mb.records import metadata as record_metadata
 
-from . import feetech, imu, shadow, trace
+from . import feetech, hat, imu, shadow, trace
 from .calibration import SCOPES, audit
 from .fixtures import verify
 
@@ -28,7 +28,10 @@ def load(path):
             raise ValueError("配置出现重复字段")
         return dict(items)
 
-    return json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=unique)
+    path = Path(path)
+    if not path.is_file():
+        raise ValueError(f"需要普通 JSON 文件 {path}")
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
 
 
 def node(path, kind):
@@ -117,6 +120,29 @@ def probe(args):
     return 0 if result["matches_bmi088"] else 2
 
 
+def identify(args):
+    if (args.output is not None) != (args.bus is not None):
+        raise ValueError("只读采证须同时给出 --bus 与 --output 新文件")
+    if args.template:
+        hat.save_new(args.board, hat.TEMPLATE)
+        report({"template": str(args.board), "result": "NOT_RUN"})
+        return 0
+    binding = hat.bind(args.board, load(args.board), args.bus)
+    if args.evidence is not None:
+        evidence = load(args.evidence)
+        hat.verify(binding, evidence)
+    elif args.bus is not None:
+        path = destination(args, "hat")
+        with i2c(args.bus) as device:
+            evidence = hat.read(binding, device)
+        hat.save_new(path, evidence)
+    else:
+        report({"binding": binding, "result": "NOT_RUN"})
+        return 2
+    report(evidence)
+    return 0 if evidence["result"] == "MATCH" else 2
+
+
 def destination(args, command):
     path = (
         Path(args.output)
@@ -157,10 +183,16 @@ def capture(args, scenario, expected):
 
 
 def bench(args):
-
     if not 0 < args.seconds <= 3600:
         raise ValueError("采样时长应在 (0,3600] 秒内")
-    with capture(args, "imu", {"nominal_hz": 100, "seconds": args.seconds}) as (log, data):
+    expected = {"nominal_hz": 100, "seconds": args.seconds}
+    if args.board is not None or args.evidence is not None:
+        if args.board is None or args.evidence is None:
+            raise ValueError("板卡核验须同时提供 --board 和 --evidence")
+        binding = hat.bind(args.board, load(args.board), args.bus)
+        expected["hat"] = load(args.evidence)
+        hat.verify(binding, expected["hat"])
+    with capture(args, "imu", expected) as (log, data):
         with i2c(args.bus) as device:
             stats = imu.bench(device, args.seconds, log.write)
         data["actual"] = stats
@@ -276,12 +308,21 @@ def add_commands(subparsers):
     sensor = group("imu")
     p = cmd(sensor, "probe", probe, "bus", help="仅核对 BMI088 两个身份寄存器")
     p.add_argument("--bus")
+    p = cmd(sensor, "identify", identify, "board", help="逐板采证或离线复核，见 docs/hat.md")
+    p.add_argument("board", type=Path, nargs="?")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--template", action="store_true", help="新建空记录")
+    mode.add_argument("--bus", help="仅双读身份寄存器，须指定 --output")
+    mode.add_argument("--evidence", type=Path, help="离线复核已有读数和附件")
+    p.add_argument("--output", type=Path, help="保存采证结果的新 JSON 文件")
     p = cmd(
         sensor, "bench", bench, "bus", "driver", help="仅限已核实的 BMI088，初始化易失寄存器并采样"
     )
     p.add_argument("--bus")
     p.add_argument("--driver", choices=["bmi088"])
     p.add_argument("--seconds", type=float, default=60.0)
+    p.add_argument("--board", type=Path, help="逐板记录文件，配合 --evidence")
+    p.add_argument("--evidence", type=Path, help="逐板双读结果，配合 --board")
     p.add_argument("--output")
     p = cmd(sensor, "verify", verify_fixtures, "directory", help="六面拟合，独立斜面及转动复查")
     p.add_argument("directory", nargs="?")

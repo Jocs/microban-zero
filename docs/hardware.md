@@ -28,9 +28,9 @@ uv run --script hardware/check_fit.py -v
 | [OpenMicroDuck](https://github.com/JoyandAI/OpenMicroDuck/tree/b88bdd57cca4826153606ff5c8fd36d08d3ab9fc) | 对照 XL330 STEP、V2 左踝 STL、飞特规格书和 v1.4 PCB。CAD 按 [CC BY-NC-SA 4.0](https://github.com/JoyandAI/OpenMicroDuck/blob/b88bdd57cca4826153606ff5c8fd36d08d3ab9fc/LICENSE)。不分发设计文件，未移植鸭子的单轴踝或 ID 200。 |
 | [飞特 HD-1910-C001](https://github.com/ftservo/ftservo-wiki/tree/5637b7985bffb9baa3cda9d0f266be9c1714eb84/docs/products/models/hd-1910-c001) | 检查厂商 STEP、尺寸图和规格页。仅作尺寸比对，未确认再分发许可。 |
 
-### 必须先解开的差异
+### 舵机安装基准
 
-[飞特尺寸图及资料页](https://ftservo.github.io/ftservo-wiki/products/models/hd-1910-c001/main/)所附 `HD-1910-C001-20260902.stp` 的内部文件名及顶层产品名却是 `HL-2915-C002-20260409_ASM`。须请厂商书面核实该文件适用批次。页面摘要质量 22.5±2 g、详表 21±2 g，按实际安装状态称重。请勿直接沿用网页摘要里的默认模式、电流或扭矩。
+以[飞特 HD 尺寸图](https://ftservo.github.io/ftservo-wiki/products/models/hd-1910-c001/main/)为准。`make servo-check ARGS=--fetch` 可复核 STEP 的 24 个孔位，打印 [A4 核对页并录入实测值](servo.md)。STEP 内部型号为 HL，保留为装配对照，暂不作为加工和电气依据。摘要质量 22.5±2 g、详表 21±2 g，按实际安装状态称重。
 
 | 核对项 | 原版基准（mm） | 左踝草模与待核项（mm） |
 |---|---|---|
@@ -45,8 +45,10 @@ uv run --script hardware/check_fit.py -v
 先完成 `make setup`，再运行下面的命令。首次只需从清单获取锁定的 URDF 与 KiCad 文件。已有缓存时去掉 `--fetch`。
 
 ```sh
-PYTHONPATH=src .venv/bin/python -m hardware.fit_review --fetch
+make fit-review ARGS="--fetch --c1"
 open runs/fit/index.html
+make mount
+open runs/mount/index.html
 ```
 
 [审查程序](../hardware/fit_review.py)在零位、浅蹲和联合偏转三种静态姿态，独立累乘 URDF 变换并对照 `mb.sim.load_model(False)`。直接设置仿真关节位置仅用于正运动学。检查 19 条轴线、锚点、双足位置与朝向，还核对 IMU 安装点。代理模型已将 IMU 朝向改为躯干对齐，真实外参未知。详见 `runs/fit/summary.json` 的角度、包络和误差。数值一致性阈值为位置 0.01 mm、方向差范数 5×10⁻⁵，不能据此推断实物精度。
@@ -55,6 +57,8 @@ open runs/fit/index.html
 - **板框**　[Radxa ZERO 3W 机械图](https://dl.radxa.com/zero3/docs/hw/3w/radxa_zero_3w_product_brief_Revision_1.8.pdf#page=6)为 65 × 30，四孔 Ø2.8。JoyandAI v1.4 的 Edge.Cuts 为 65 × 30.9，J4 四个安装孔为 58 × 23、Ø2.7。U11 中心相对板框中心为 (−9.005, −2.045)，按 KiCad 的右、下方向计。图中竖放只是候选方向。须对照 v1.6 重量、板框、孔位、器件高度、排针与 IMU 丝印后重算。
 - **肩、髋与颈部**　按原网格正投影，肩内侧横向相距 49，髋顶到颈下缘为 74。假设固定外端，让飞特 30.2 总宽相对原无盘 26 的增量全向内侧延伸，窗口缩至 40.6 × 65.6。板叠竖放宽高总余量分别为 9.7、0.6，横放宽度差 24.4。优先量颈底和髋顶之间的真实深度截面，核对前后错层可否避让，保留 TF、USB、线束、散热及装拆空间。
 - **电池与胸腔**　原电池最前端至胸件最前外表面相差约 43。该值包含壳壁和内部机构，无法直接当作可用板叠厚度。先量电池包及保护板、支柱、连接器和折弯包络，再确定前后位置和质心。投影不判定实体干涉，`envelope.fit` 保持 `BLOCKED`。
+
+**改型方案**　[上胸横装](mount.md)复用上排两个孔并增加顶部定位舌。按 v1.6 照片位置为 J13 和 J15 避让。默认直出线方案向后加深 57 mm，预成型侧出线 49 mm。两案均通过离散运动包络检查，仍须实测板叠厚度与插拔间隙。U11 身份单独按[板卡核验](hat.md)确认。Pollen C1 板框相同，插座和电气功能不同。
 
 ## 试制前准备
 

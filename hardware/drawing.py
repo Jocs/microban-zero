@@ -66,6 +66,38 @@ def board(report):
     return '<svg viewBox="-58 -68 116 136">' + "".join(items) + "</svg>"
 
 
+def connector_study(report):
+    photo = report["hat_v16_photo"]
+    items = []
+    bounds = photo["estimated_yz_bounds_mm"]
+    for name in sorted(bounds, key=lambda ref: ref != "outline"):
+        (x, y), (x2, y2) = bounds[name]
+        tint = "body" if name == "outline" else "joint" if name == "U11" else "risk"
+        items.append(rect(x, y, x2 - x, y2 - y, tint))
+        if name != "outline":
+            items.append(f'<text x="{(x + x2) / 2}" y="{(y + y2) / 2 + 0.5}">{name}</text>')
+    for x in (-29, 29):
+        for y in (-11.5, 11.5):
+            items.append(
+                f'<circle cx="{x}" cy="{y}" r="1.35" fill="white" stroke="#466679" stroke-width=".2"/>'
+            )
+    items.append(
+        '<circle cx="-29" cy="11.5" r="2.5" fill="none" stroke="#7937ac" stroke-width=".3"/>'
+    )
+    c1 = ""
+    if "pollen_c1" in report:
+        sockets = report["pollen_c1"]["ttl_connectors"]
+        c1 = f"""<p><b>另核 Pollen C1</b>　生产 BOM 列出 U11 为 BMI088。按其 PCB 的 F.Fab 外形，
+J13、J14 至最近的 Ø5 螺钉头边缘约 {sockets["J13"]["gap_to_5mm_head_mm"]}、
+{sockets["J14"]["gap_to_5mm_head_mm"]} mm。板号及接口定义不同，需重新验证转接线及装配。</p>"""
+    return f"""<article><h2>04　v1.6 接口估位 · 按原图方向</h2>
+<svg style="max-width:650px;height:auto" viewBox="-36 -18 72 36" font-size="1.55" text-anchor="middle">
+{"".join(items)}</svg>
+<p>假定板孔中心距 58 × 23，按照片手工标点反算，排针间距约 {photo["header_pitch_estimate_mm"]} mm。
+紫圈示意 Ø5 螺钉头靠近 J13。该角改为底托，J15 上方保留出线净空。照片不能证明芯片型号或装配精度。</p>
+{c1}<small>用 <code>make mount</code> 生成上胸横置审查页。见 docs/mount.md 与 docs/hat.md。</small></article>"""
+
+
 def draw(report):
     d = report["observed_mm"]
     info = report["envelope"]
@@ -107,6 +139,7 @@ th,td{{text-align:left;border-bottom:1px solid #ced6db;padding:9px 4px}}small{{c
 <strong>向内增厚假设下总余量　宽 {w:.1f}　高 {h:.1f}</strong>
 <br><small>虚线为原舵机之间的投影区，橙框为向内增厚后的窗口，绿块为 v1.4 板框，小矩形为 U11。未计插头、壁厚和公差。</small></article>
 </section>
+{connector_study(report)}
 <h3>URDF 与 MuJoCo 正运动学　{escape(report["result"])}</h3>
 <table><tr><th>姿态</th><th>左足底 X / Y / Z</th><th>最大位置误差</th><th>最大镜像误差</th></tr>
 {"".join(table)}</table>

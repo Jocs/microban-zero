@@ -7,6 +7,7 @@
   "supplier_drawing_revision": null,
   "step_identity_confirmed": null,
   "servo": {
+    "model": null,
     "batch": null,
     "serial": null,
     "firmware": null,
@@ -20,6 +21,7 @@
     "front_rear_faces_mm": null,
     "width_with_center_screws_mm": null,
     "front_rear_screw_protrusion_mm": null,
+    "front_rear_screw_head_od_mm": null,
     "disc_od_mm": null,
     "disc_pcd_mm": null,
     "disc_hole_count": null,

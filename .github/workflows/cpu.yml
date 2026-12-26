@@ -16,6 +16,10 @@ jobs:
       - run: make setup
       - run: make lint
       - run: make test
+      - run: make servo-check ARGS=--fetch
+      - run: make fit-review ARGS="--c1 --fetch"
+      - run: make mount
+      - run: make mount ARGS="--profile hardware/mount.compact.json --out runs/mount-compact"
       - run: make demo
       - run: make sim-smoke
       - run: make replay

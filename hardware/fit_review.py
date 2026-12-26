@@ -16,6 +16,7 @@ from mb.sim import load_model
 from .ankle import Fit
 from .compare import HERE, verified_files
 from .drawing import draw
+from .hat_review import photo_estimate, production_check
 
 REFLECT = np.diag([1, -1, 1])
 LEN_TOL_MM = 0.01
@@ -139,7 +140,7 @@ def hat_outline(pcb):
         r'\(pad "MP" thru_hole circle\s+\(at ([\d.-]+) ([\d.-]+).*?\(drill ([\d.]+)\)', text, re.S
     )
     if len(ends) != 16 or len(holes) != 4:
-        raise ValueError("Unexpected v1.4 PCB geometry")
+        raise ValueError("Unexpected HAT PCB geometry")
     pads = np.array(holes, dtype=float)
     edge = np.array(ends, dtype=float)
     center = (edge.max(0) + edge.min(0)) / 2
@@ -207,7 +208,7 @@ def margins(boxes, hat):
     if not np.allclose(axial, axial[0], atol=0.02):
         raise ValueError("Inconsistent original shaft envelopes")
     stack = np.maximum([30, 65], hat["outline_mm"][::-1])
-    stress = original - 2 * (30.2 - axial[0])
+    stress = original - 2 * (Fit().installed_span - axial[0])
 
     def spans(values):
         return values.round(3).tolist()
@@ -286,16 +287,33 @@ def review(urdf, pcb):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fetch", action="store_true")
+    parser.add_argument(
+        "--c1", action="store_true", help="另核 Pollen C1 板框、TTL 插座及 U11 生产记录"
+    )
     args = parser.parse_args()
     sources = json.loads((HERE / "sources.json").read_text())
     if sources["Rhoban/microban"]["commit"] != ORIGIN["commit"]:
         raise ValueError("URDF and MJCF commits differ")
-    files = {
-        f.suffix: f
-        for f in verified_files(ROOT / "local/mech", args.fetch, (".urdf", ".kicad_pcb"))
-    }
-    report = review(files[".urdf"], files[".kicad_pcb"])
+    joy = "elec_Zero_Robot_HAT_JoyandAI2_v1.4.kicad_pcb"
+    parts = ("robot.urdf", joy)
+    if args.c1:
+        parts += ("elec_RPI_Robot_HAT.kicad_pcb", "_BOM.csv", "_POS.csv")
+    files = {f.name: f for f in verified_files(ROOT / "local/mech", args.fetch, parts)}
+    report = review(files["robot.urdf"], files[joy])
     report["hat_commit"] = sources["JoyandAI/OpenMicroDuck"]["commit"]
+    report["hat_v16_photo"] = photo_estimate()
+    if args.c1:
+        pcb = files["elec_RPI_Robot_HAT.kicad_pcb"]
+        prefix = "ASE01187-C1_elec_RPI_Robot_HAT_"
+        report["pollen_c1"] = production_check(
+            pcb,
+            files[prefix + "BOM.csv"],
+            files[prefix + "POS.csv"],
+            hat_outline(pcb),
+            report["hat_v14"],
+        )
+        report["pollen_c1"]["commit"] = sources["pollen-robotics/elec_RPI_Robot_HAT"]["commit"]
+        print("C1", report["pollen_c1"])
     path = ROOT / "runs/fit"
     save(path / "summary.json", report)
     print(report["result"], report["observed_mm"], report["envelope"], path, flush=True)
