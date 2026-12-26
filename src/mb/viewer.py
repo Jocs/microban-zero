@@ -71,9 +71,11 @@ class Inspector:
             elif i == 0:
                 req = request(t, "SIM_ARM")
             elif self.mode == "inspect":
-                angle = 0.30 * math.sin(i * math.pi / 60)
+                phase = math.sin(i * math.pi / 60)
                 if joint.upper == 0 or joint.lower == 0:
-                    angle = math.copysign(abs(angle), -1 if joint.upper == 0 else 1)
+                    phase = math.copysign(abs(phase), -1 if joint.upper == 0 else 1)
+                available = joint.upper if phase > 0 else -joint.lower
+                angle = min(0.30, 0.8 * available) * phase
                 req = request(t, "INSPECT", joint=joint.name, angle=angle)
             elif "S" in keys:
                 req = request(t, "SQUAT", depth=1.0)
@@ -122,6 +124,7 @@ class Inspector:
             f"{self.index + 1:02d} / 19     ID {joint.id}",
             joint.name,
             f"q   {q:+.3f}     ref   {target} rad",
+            f"sim limits   {joint.lower:+.2f} to {joint.upper:+.2f} rad",
         ]
         return "\n".join(lines)
 
@@ -134,7 +137,7 @@ def view(mode="inspect", frames=0, capture=None, directory=DEMO, at=None):
         lab.seek(at)
     if not glfw.init():
         raise RuntimeError("GLFW initialization failed. Use make sim-smoke on a headless machine.")
-    win = glfw.create_window(1140, 790, "microban-zero   /   MuJoCo     •     PROXY", None, None)
+    win = glfw.create_window(1140, 790, "microban-zero   /   MuJoCo     •     CAD", None, None)
     if not win:
         glfw.terminate()
         raise RuntimeError("No graphics context. Run in a local desktop session.")
@@ -238,7 +241,8 @@ def view(mode="inspect", frames=0, capture=None, directory=DEMO, at=None):
             overlay(mj.mjtGridPos.mjGRID_TOPLEFT, lab.overlay())
             overlay(
                 mj.mjtGridPos.mjGRID_TOPRIGHT,
-                "HD1910 proxy   /   MOCK\n" + ("Free base" if lab.free else "Fixed pelvis"),
+                "HD-1910   /   CAD   /   MOCK\nEstimated dynamics\n"
+                + ("Free base" if lab.free else "Fixed pelvis"),
             )
             overlay(
                 mj.mjtGridPos.mjGRID_BOTTOMLEFT,

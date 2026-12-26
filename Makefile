@@ -1,6 +1,6 @@
 PYTHON ?= .venv/bin/python
 export PYTHONPATH := $(CURDIR)/src:$(CURDIR)
-.PHONY: setup test lint demo simulate replay view sim-smoke train train-smoke export sim-accept ankle fit-review mount servo-check hat-step cad
+.PHONY: setup test lint demo simulate replay view sim-smoke train train-smoke export sim-accept ankle fit-review mount servo-check hat-step cad dynamics sweep
 
 setup:
 	uv sync --frozen --native-tls
@@ -39,3 +39,6 @@ hat-step:
 
 cad:
 	uv run --script hardware/cad/build.py $(ARGS)
+
+dynamics sweep:
+	uv run --script hardware/cad/$@.py $(ARGS)

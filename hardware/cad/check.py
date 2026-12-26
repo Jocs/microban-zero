@@ -139,16 +139,16 @@ def intersection(a, b, label):
     return abs(overlap.volume())
 
 
-def collisions(kit, chain, meshes, samples=None):
-    """Use link-relative poses so identical contacts are evaluated once per sweep."""
+def collision_query(kit, chain, meshes):
+    """Return a query that reuses the solids and cache for all sampled angles."""
     bodies = {n: manifold(obj, n) for n, obj in meshes.items()}
     bounds = {n: obj.bounds for n, obj in meshes.items()}
     names = list(meshes)
     centers = np.array([bounds[n].mean(axis=0) for n in names])
     radii = np.array([np.diff(bounds[n], axis=0)[0] / 2 for n in names])
     cache = {}
-    rows = []
-    for label, angles in poses() if samples is None else samples:
+
+    def query(angles):
         moves = transforms(chain, angles, kit.motors)
         transforms_by_part = np.array([moves[kit.parts[n].link] for n in names])
         m = transforms_by_part[:, :3, :3]
@@ -172,5 +172,14 @@ def collisions(kit, chain, meshes, samples=None):
             volume = cache[key]
             if volume > VOLUME_TOL:
                 hits.append([a, b, round(volume, 5)])
-        rows.append({"pose": label, "angles_rad": angles, "overlaps_mm3": hits})
-    return rows
+        return hits
+
+    return query
+
+
+def collisions(kit, chain, meshes, samples=None):
+    query = collision_query(kit, chain, meshes)
+    return [
+        {"pose": label, "angles_rad": angles, "overlaps_mm3": query(angles)}
+        for label, angles in (poses() if samples is None else samples)
+    ]

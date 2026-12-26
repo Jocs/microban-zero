@@ -6,31 +6,29 @@ import mujoco as mj
 import numpy as np
 
 from mb import assets
-from mb.joints import CONFIG_HASH, LOWER, NAMES, UPPER, WALK
-from mb.policy import observation, targets
-from mb.sim import MODEL_NAME, SOLES, Plant, dynamics_hash
+from mb.joints import FEEDBACK_TOLERANCE, JOINTS, LOWER, UPPER, WALK
+from mb.policy import CONTRACT, observation, physics_identity, targets
+from mb.sim import MODEL_NAME, SOLES, Plant, validate_limits
 
 TASK = "Microban-Zero-HD1910-Velocity"
-PERIOD = 0.020
+PERIOD = 1 / CONTRACT["control_hz"]
 
 
 def identity():
     return {
         "task": TASK,
-        "model": MODEL_NAME,
-        "asset_sha256": assets.MODEL_HASH,
-        "xml_sha256": dynamics_hash(),
-        "joint_sha256": CONFIG_HASH,
+        **physics_identity(),
+        "control_hz": CONTRACT["control_hz"],
         "action_order": list(WALK),
-        "scale": 0.25,
-        "clip": 1.0,
-        "reference": [0.0] * 18,
+        "scale": Velocity.scale,
+        "clip": Velocity.clip,
+        "reference": Velocity.reference.tolist(),
     }
 
 
 def validate(model):
     if model.names.split(b"\0")[0].decode() != MODEL_NAME:
-        raise ValueError("Wrong model identity, expected HD1910 proxy")
+        raise ValueError(f"Wrong model identity, expected {MODEL_NAME}")
     if (
         model.nv != 25
         or model.nu != 19
@@ -38,9 +36,7 @@ def validate(model):
         or model.joint("root").id != 0
     ):
         raise ValueError("Expected free base and 2 ms physics")
-    for name in NAMES:
-        if model.actuator(name).trnid[0] != model.joint(name).id:
-            raise ValueError(f"Unexpected transmission for {name}")
+    validate_limits(model)
 
 
 def describe(m):
@@ -48,6 +44,8 @@ def describe(m):
     return dict(
         **identity(),
         path=str(assets.verify()),
+        cad_path=str(assets.CAD_MANIFEST),
+        joint_limits_rad={j.name: [j.lower, j.upper] for j in JOINTS},
         mass_kg=float(m.body_mass.sum()),
         joints=[m.joint(i).name for i in range(1, m.njnt)],
         sole_sites=list(SOLES),
@@ -136,9 +134,14 @@ class Velocity:
     def rotation(self):
         return self.data.xmat[self.torso].reshape(3, 3)
 
-    def observe(self, command):
+    def sense(self):
+        """Use the same simulated C1 gyro as the interactive control loop."""
         q = self.data.qpos[self.plant.q] + self.bias
-        gyro = self.data.qvel[3:6] + self.rng.normal(0, self.domain.noise, 3)
+        gyro = self.data.sensor("imu_ang_vel").data + self.rng.normal(0, self.domain.noise, 3)
+        return q, gyro
+
+    def observe(self, command):
+        q, gyro = self.sense()
         return observation(
             gyro,
             -self.rotation[2],
@@ -180,7 +183,7 @@ class Velocity:
         upright = self.rotation[2, 2]
         fallen = upright < 0.65 or d.qpos[2] < 0.085
         q = d.qpos[self.plant.q]
-        limit = bool(((q < LOWER - 0.02) | (q > UPPER + 0.02)).any())
+        limit = bool(((q < LOWER - FEEDBACK_TOLERANCE) | (q > UPPER + FEEDBACK_TOLERANCE)).any())
         saturation = int(np.sum(np.abs(d.actuator_force) >= m.actuator_forcerange[:, 1] - 1e-6))
         reward = (
             2 * np.exp(-track / 0.0025)

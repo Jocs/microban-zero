@@ -30,6 +30,9 @@ jobs:
       - run: make hat-step ARGS=--fetch
       - run: make cad ARGS=--fetch
       - run: MB_TRIAL_ARCHIVE=runs/cad/trial.zip .venv/bin/python -m pytest -q tests/test_print_kit.py
+      - run: make dynamics ARGS=--fetch
+      - run: make sweep ARGS=--fetch
+      - run: MB_CAD_DIR=runs/dynamics MB_SWEEP_PATH=runs/sweep.json .venv/bin/python -m pytest -q tests/test_dynamics_assets.py tests/test_sweep.py tests/test_cad_sim.py
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

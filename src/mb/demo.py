@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .assets import MODEL_HASH
+from .assets import CAD_HASH, MODEL_HASH
 from .control import Controller, MockBus, demo_request, imu_sample
 from .joints import CONFIG_HASH, JOINTS, NAMES
 from .records import JsonLog, metadata, save
@@ -205,6 +205,7 @@ def compare(rows, report):
             raise ValueError("Simulation mismatch")
     if (
         report["joint_sha256"] != CONFIG_HASH
+        or report.get("cad_sha256") != CAD_HASH
         or report["asset_sha256"] != MODEL_HASH
         or report["period_ms"] != 20
         or report["policy"] != "MOCK"

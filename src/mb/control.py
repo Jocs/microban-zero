@@ -5,7 +5,7 @@ from time import monotonic_ns
 
 import numpy as np
 
-from .joints import JOINTS, LOWER, NAMES, UPPER, decode, encode
+from .joints import FEEDBACK_TOLERANCE, JOINTS, LOWER, NAMES, UPPER, decode, encode
 from .policy import limit, observation, targets, vector
 
 ZERO = (0.0, 0.0, 0.0)
@@ -21,7 +21,7 @@ def feedback(rows):
         raise ValueError("bus_snapshot")
     q = vector([by_id[j.id]["q"] for j in JOINTS], 19)
     dq = vector([by_id[j.id]["dq"] for j in JOINTS], 19)
-    if np.any((q < LOWER - 0.002) | (q > UPPER + 0.002)):
+    if np.any((q < LOWER - FEEDBACK_TOLERANCE) | (q > UPPER + FEEDBACK_TOLERANCE)):
         raise ValueError("feedback_limit")
     return q, dq
 

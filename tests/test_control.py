@@ -121,14 +121,22 @@ def test_19_by_name_and_single_pulses():
     rows = packet(q, -q)
     np.testing.assert_allclose(feedback(rows[::-1])[0], q)
     for j in JOINTS:
-        out = sample(armed(), 3, "INSPECT", joint=j.name, angle=-0.1 if j.upper == 0 else 0.1)
+        angle = -0.1 if j.upper < 0.1 else 0.1
+        out = sample(armed(), 3, "INSPECT", joint=j.name, angle=angle)
         assert [r["id"] for r in out["ticks"] if r["tick"] != 2048] == [j.id]
         if j.index is not None:
             a = np.zeros(18)
-            a[j.index] = -2 if j.upper == 0 else 2
+            a[j.index] = math.copysign(2, angle)
             y = targets(MockPolicy(), a, np.zeros(19))
             assert np.flatnonzero(y).tolist() == [j.index] and max(abs(y)) <= 0.050001
             assert NAMES[j.index] == j.name
+
+
+def test_original_knee_and_interior_hip_conflict_are_blocked():
+    for joint, angle in (("left_knee", 1.9), ("right_hip_pitch", -0.48)):
+        out = sample(armed(), 3, "INSPECT", joint=joint, angle=angle)
+        assert out["state"] == "FAULT" and out["reason"] == "inspection_limit"
+        assert out["ticks"] is None and out["target"] is None
 
 
 def test_tick_roundtrip_no_wrap():

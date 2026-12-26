@@ -1,4 +1,4 @@
-"""Pin the upstream visual and inertial model without vendoring third-party meshes."""
+"""Verify the reference MJCF and the separate CAD-derived simulation assets."""
 
 import hashlib
 import json
@@ -7,12 +7,40 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .joints import ROOT
+from .joints import CONFIG_HASH, ROOT, SWEEP, TABLE
 
 LOCK = ROOT / "models/upstream.json"
 ORIGIN = json.loads(LOCK.read_text())
 BASE = ROOT / "local/assets" / ORIGIN["commit"]
 MODEL_HASH = hashlib.sha256(LOCK.read_bytes()).hexdigest()
+CAD_MANIFEST = ROOT / "models/cad/parts.json"
+CAD_HASH = hashlib.sha256(CAD_MANIFEST.read_bytes()).hexdigest()
+
+
+def verify_cad():
+    raw, scan = CAD_MANIFEST.read_bytes(), SWEEP.read_bytes()
+    cad, sweep = json.loads(raw), json.loads(scan)
+    if (
+        hashlib.sha256(raw).hexdigest() != CAD_HASH
+        or hashlib.sha256(TABLE.read_bytes() + scan).hexdigest() != CONFIG_HASH
+        or cad["version"] != 1
+        or cad["mesh_unit"] != "mm"
+        or cad["frame"] != "torso_zero"
+        or cad["upstream"] != ORIGIN["commit"]
+        or any(cad[k] != sweep[k] for k in ("upstream", "geometry_id", "dimensions"))
+    ):
+        raise ValueError(
+            "CAD manifest and limit sweep disagree or changed. Rebuild both and restart."
+        )
+    for name, part in cad["parts"].items():
+        path = CAD_MANIFEST.parent / part["mesh"]
+        if (
+            part["mesh"] != f"meshes/{name}.stl"
+            or not path.is_file()
+            or hashlib.sha256(path.read_bytes()).hexdigest() != part["sha256"]
+        ):
+            raise ValueError(f"Missing or modified CAD mesh: {name}")
+    return cad
 
 
 def verify(base=BASE):
@@ -49,6 +77,7 @@ def prepare():
                 shutil.copyfile(source / name, stage / name)
             stage.rename(BASE)
     print("Rhoban Microban, Marc Duclusaud (2026)", verify(), MODEL_HASH)
+    print("Microban Zero CAD", len(verify_cad()["parts"]), "meshes", CAD_HASH)
 
 
 if __name__ == "__main__":

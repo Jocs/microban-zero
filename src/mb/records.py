@@ -7,7 +7,7 @@ from pathlib import Path
 from queue import Full, Queue
 from threading import Thread
 
-from .assets import MODEL_HASH, ORIGIN
+from .assets import CAD_HASH, MODEL_HASH, ORIGIN
 from .joints import CONFIG_HASH
 
 
@@ -21,6 +21,7 @@ def metadata(backend, scenario, seed=0):
         seed=seed,
         upstream=ORIGIN["commit"],
         asset_sha256=MODEL_HASH,
+        cad_sha256=CAD_HASH,
         joint_sha256=CONFIG_HASH,
     )
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .assets import MODEL_HASH
+from . import assets
 from .joints import CONFIG_HASH, LOWER, RATE, UPPER, WALK
 
 
@@ -45,7 +45,7 @@ def targets(policy, action, last_target, head=0.0):
 
 
 CONTRACT = dict(
-    schema="mb.policy.v1",
+    schema="mb.policy.v2",
     dtype="float32",
     input="obs",
     output="action",
@@ -55,9 +55,20 @@ CONTRACT = dict(
     control_hz=50,
     layout=["gyro_body", "gravity_body", "q_relative", "dq", "previous_raw", "vx_vy_yaw"],
     normalization="identity",
-    joint_sha256=CONFIG_HASH,
-    asset_sha256=MODEL_HASH,
 )
+
+
+def physics_identity():
+    """Bind native PPO, MjLab, exported networks and playback to the same assembly."""
+    from .sim import MODEL_NAME, dynamics_hash
+
+    return dict(
+        model=MODEL_NAME,
+        asset_sha256=assets.MODEL_HASH,
+        cad_sha256=assets.CAD_HASH,
+        joint_sha256=CONFIG_HASH,
+        xml_sha256=dynamics_hash(),
+    )
 
 
 def digest(spec):
@@ -68,13 +79,11 @@ def write_manifest(directory, *, kind="MOCK", scale=0.25, clip=1.0, reference=No
     """For our exporters only. Never relabel a third-party network's joint order."""
     import onnx
 
-    from .sim import dynamics_hash
-
     root = Path(directory)
     ref = np.zeros(18) if reference is None else vector(reference, 18)
     spec = dict(
         CONTRACT,
-        xml_sha256=dynamics_hash(),
+        **physics_identity(),
         kind=kind,
         reference=ref.tolist(),
         scale=float(scale),
@@ -87,10 +96,13 @@ def write_manifest(directory, *, kind="MOCK", scale=0.25, clip=1.0, reference=No
     order = ",".join(WALK)
     if metadata.get("joint_names", order) != order:
         raise ValueError("Incompatible network order")
-    metadata.update(joint_names=order, parameters_sha256=digest(spec))
+    key = digest(spec)
+    if metadata.get("parameters_sha256", key) != key:
+        raise ValueError("Refusing to relabel a network with different parameters")
+    metadata.update(joint_names=order, parameters_sha256=key)
     onnx.helper.set_model_props(network, metadata)
     onnx.save(network, model)
-    spec.update(parameters_sha256=digest(spec), model_sha256=sha256(model.read_bytes()).hexdigest())
+    spec.update(parameters_sha256=key, model_sha256=sha256(model.read_bytes()).hexdigest())
     (root / "manifest.json").write_text(json.dumps(spec, indent=2) + "\n")
     return spec
 
@@ -98,8 +110,6 @@ def write_manifest(directory, *, kind="MOCK", scale=0.25, clip=1.0, reference=No
 class OnnxPolicy:
     def __init__(self, directory):
         import onnxruntime as ort
-
-        from .sim import dynamics_hash
 
         root = Path(directory)
         spec = json.loads((root / "manifest.json").read_text())
@@ -110,7 +120,7 @@ class OnnxPolicy:
         key = spec.pop("parameters_sha256")
         if key != digest(spec) or any(spec.get(k) != v for k, v in CONTRACT.items()):
             raise ValueError("Policy contract mismatch")
-        if spec.get("xml_sha256") != dynamics_hash():
+        if any(spec.get(k) != v for k, v in physics_identity().items()):
             raise ValueError("Physics scene mismatch")
         self.reference = vector(spec["reference"], 18)
         self.scale, self.clip, self.kind = spec["scale"], spec["clip"], spec["kind"]

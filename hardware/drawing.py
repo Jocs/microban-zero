@@ -135,13 +135,13 @@ strong{{color:#ae4509}}table{{width:100%;border-collapse:collapse;font-variant-n
 th,td{{text-align:left;border-bottom:1px solid #ced6db;padding:9px 4px}}small{{color:#4d6574}}
 @media(max-width:800px){{section{{grid-template-columns:1fr}}table{{font-size:12px}}}}
 </style><main>
-<strong>PROXY　静态几何 · 单位 mm · 装机未验证</strong>
+<strong>改型正运动学与原版包络对照　静态几何 · 单位 mm · 装机未验证</strong>
 <h1>Microban Zero　装机审查</h1>
 <section>
-<article><h2>01　整机正视 · YZ</h2>{front(report["visual_aabb_mm"])}
+<article><h2>01　原版正视 · YZ</h2>{front(report["visual_aabb_mm"])}
 肩距 {d["shoulder"]:.1f}　髋距 {d["hip"]:.1f}　足内缘间距 {info["foot_gap_mm"]:.1f}
 <br><small>各零件按轴对齐包络投影。深色为原 XL330，色块相叠不能判定实体碰撞。</small></article>
-<article><h2>02　左腿侧视 · XZ</h2>{leg(poses)}
+<article><h2>02　改型左腿侧视 · XZ</h2>{leg(poses)}
 髋至膝 {d["thigh"]:.2f}　膝至踝 {d["shin"]:.2f}
 <br><small>由上至下为髋、膝、踝俯仰锚点和足底帧。蓝灰零位、绿色浅蹲、橙色联合偏转。向右为前。</small></article>
 <article><h2>03　原胸腔竖放 · YZ</h2>{board(report)}
@@ -149,7 +149,7 @@ th,td{{text-align:left;border-bottom:1px solid #ced6db;padding:9px 4px}}small{{c
 <br><small>虚线为原舵机之间的投影区，橙框为向内增厚后的窗口，绿块为 C1 板框，小矩形为 U11。未计插头、壁厚和公差。</small></article>
 </section>
 {connector_study(report)}
-<h3>URDF 与 MuJoCo 正运动学　{escape(report["result"])}</h3>
+<h3>原版 URDF 与改型 MuJoCo 正运动学　{escape(report["result"])}</h3>
 <table><tr><th>姿态</th><th>左足底 X / Y / Z</th><th>最大位置误差</th><th>最大镜像误差</th></tr>
 {"".join(table)}</table>
 <p>仅表示模型几何一致性。到货板、堆叠厚度、走线与实际舵机外形待量测。详见 docs/hardware.md。</p>

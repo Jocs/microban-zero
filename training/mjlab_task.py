@@ -10,23 +10,26 @@ from importlib.metadata import version
 from pathlib import Path
 
 import mujoco as mj
+import numpy as np
 
-from mb.joints import NAMES, WALK
-from mb.sim import MODEL_NAME, scene
+from mb.joints import JOINTS, NAMES, WALK
+from mb.policy import targets
+from mb.sim import MODEL_NAME, SOLES, scene, validate_limits
 
 from .ppo import save_actor
-from .task import identity
+from .task import Velocity, identity
 from .upstream import BASE, ORIGINS, baseline, verify_tree
 
 ID = "Mjlab-Velocity-Microban-HD1910"
 UPSTREAM = "Mjlab-Velocity-Microban"
+FOOT_SITES = tuple(name.replace("_sole", "_foot") for name in SOLES)
 
 
 def robot_spec():
     """Keep upstream observation/sensor names. MjLab adds the ground itself."""
     xml = ET.fromstring(scene())
     if xml.get("model") != MODEL_NAME:
-        raise ValueError("Expected local HD1910 proxy")
+        raise ValueError(f"Expected {MODEL_NAME}")
     # MjSpec.attach discards global options, so set them on SimulationCfg below.
     xml.remove(xml.find("option"))
     world = xml.find("worldbody")
@@ -34,8 +37,8 @@ def robot_spec():
     world.remove(world.find("light"))
     world.find("body").set("name", "trunk")
     xml.find(".//subtreeangmom").set("body", "trunk")
-    for side in ("left", "right"):
-        world.find(f".//site[@name='{side}_sole']").set("name", f"{side}_foot")
+    for site, alias in zip(SOLES, FOOT_SITES, strict=True):
+        world.find(f".//site[@name='{site}']").set("name", alias)
     return mj.MjSpec.from_string(ET.tostring(xml, encoding="unicode"))
 
 
@@ -46,7 +49,14 @@ def check_spec():
     )
     if natural != WALK or model.nu != 19 or model.nv != 25:
         raise ValueError("MjLab uses natural joint order, refusing unexpected joint tree")
+    validate_limits(model)
     return dict(identity=identity(), mass_kg=float(model.body_mass.sum()), order=natural)
+
+
+def action_bounds():
+    # MjLab clips after scaling. The reference pose is zero for all joints.
+    span = Velocity.scale * Velocity.clip
+    return {j.name: (max(-span, j.lower), min(span, j.upper)) for j in JOINTS[:-1]}
 
 
 def environment(play):
@@ -54,13 +64,15 @@ def environment(play):
     from mjlab.entity import EntityArticulationInfoCfg, EntityCfg
     from mjlab.tasks.registry import load_env_cfg
 
+    from .mjlab_actions import GuardedPositionCfg
+
     cfg = load_env_cfg(UPSTREAM, play=play)
     actuator = XmlActuatorCfg(
         target_names_expr=NAMES, delay_min_lag=0, delay_max_lag=0 if play else 10
     )
     cfg.scene.entities["robot"] = EntityCfg(
         spec_fn=robot_spec,
-        init_state=EntityCfg.InitialStateCfg(pos=(0.0, 0.0, 0.172)),
+        init_state=EntityCfg.InitialStateCfg(pos=tuple(map(float, robot_spec().body("trunk").pos))),
         articulation=EntityArticulationInfoCfg(
             actuators=(actuator,), soft_joint_pos_limit_factor=0.9
         ),
@@ -71,10 +83,9 @@ def environment(play):
     cfg.sim.nconmax = 256
     cfg.sim.njmax = 1024
     cfg.decimation = 10
-    action = cfg.actions["joint_pos"]
-    action.actuator_names = WALK
-    action.scale = 0.25
-    action.clip = {".*": (-0.25, 0.25)}
+    cfg.actions["joint_pos"] = GuardedPositionCfg(
+        entity_name="robot", actuator_names=WALK, scale=Velocity.scale, clip=action_bounds()
+    )
     terms = cfg.observations["actor"].terms
     expected = ("base_ang_vel", "projected_gravity", "joint_pos", "joint_vel", "actions", "command")
     if tuple(terms) != expected:
@@ -94,6 +105,8 @@ def environment(play):
     cfg.curriculum = {}
     cfg.rewards["upright"].params["pitch"] = 0.0
     cfg.rewards["feet_distance"].params["min_dist"] = 0.06
+    for name in ("foot_clearance", "foot_slip", "feet_distance"):
+        cfg.rewards[name].params["asset_cfg"].site_names = FOOT_SITES
     cfg.events.pop("push_robot", None)
     return cfg
 
@@ -111,7 +124,7 @@ def register():
     report = check_spec()
     report.update(task_id=ID, upstream=sha, sources_sha256=hashlib.sha256(tree).hexdigest())
     runner = load_rl_cfg(UPSTREAM)
-    runner.experiment_name = "microban_zero_hd1910_proxy"
+    runner.experiment_name = "microban_zero_hd1910_cad"
     runner.logger = "tensorboard"
     runner.upload_model = False
     runner.actor.hidden_dims = (64,)
@@ -120,10 +133,18 @@ def register():
     runner.actor.distribution_cfg["init_std"] = 0.14
 
     class ExportRunner(load_runner_cls(UPSTREAM)):
+        def load(self, path, *args, **kwargs):
+            import torch
+
+            saved = torch.load(path, map_location="cpu", weights_only=True)
+            if (saved.get("infos") or {}).get("microban") != identity():
+                raise ValueError("Refusing to resume MjLab on a different model or joint map")
+            return super().load(path, *args, **kwargs)
+
         def save(self, path, infos=None):
             import torch
 
-            super().save(path, infos)
+            super().save(path, {**(infos or {}), "microban": identity()})
             with torch.no_grad():
                 model = self.alg.get_policy().as_onnx(verbose=False).cpu().eval()
                 if not isinstance(model.obs_normalizer, torch.nn.Identity) or not isinstance(
@@ -183,6 +204,18 @@ def cpu_smoke(task):
             or tuple(joint_action.target_names) != WALK
         ):
             raise RuntimeError("Actor layout mismatch")
+        if task == ID:
+            # Exercise rate caps, one-sided limits and reset without stepping the simulation.
+            for sign in (-1, 1):
+                last = np.zeros(19)
+                raw = torch.full((1, 18), 2.0 * sign)
+                for _ in range(6):
+                    joint_action.process_actions(raw)
+                    last = targets(Velocity, raw[0].numpy(), last)
+                    np.testing.assert_allclose(
+                        joint_action._processed_actions[0].numpy(), last[:18], atol=1e-6
+                    )
+                joint_action.reset()
         rewards = []
         for i in range(3):
             action = torch.zeros(1, 18)

@@ -2,7 +2,7 @@
 
 用 Mac 或 Linux CPU 查看 19 轴双足机器人，逐轴检查、运行 [MuJoCo](https://mujoco.org/) 物理仿真，并在 IMU 冻结时复查控制器的每一次输出。基于 [Rhoban Microban](https://github.com/Rhoban/microban) 的独立改型，目标硬件为 Radxa ZERO 3W 1 GB、[Pollen RPI Robot HAT C1](docs/hat.md)（BMI088）和 19 颗飞特 HD-1910-C001。
 
-**目前可复现 M0 离线验收，并可查看[改型装配与打印件](hardware/print/README.md)。** MuJoCo 仍沿用原版外观，动力学改型标记为 `proxy`，演示策略标记为 `MOCK`。没有可用的行走策略，没有实机运动入口。[进度与证据](docs/progress.md) · [设计与上游版本](docs/upstream.md) · [项目目标](MVP.md)
+**目前可复现 M0 离线验收，并可查看[改型装配与打印件](hardware/print/README.md)。** MuJoCo 和训练任务使用[改型 CAD](docs/dynamics.md) 的 40 个结构件和 108 个硬件及线束占位，共享[仿真限位](docs/sweep.md)。质量、惯量和舵机响应为估算值，演示策略为 `MOCK`。没有可用的行走策略，没有实机运动入口。[进度与证据](docs/progress.md) · [设计与上游版本](docs/upstream.md) · [项目目标](MVP.md)
 
 ## 在 Mac 和 Linux 上运行
 
@@ -34,7 +34,7 @@ make simulate
 |---|---|
 | `make test` | pytest 检查映射、错误注入、标定、驱动、物理与策略接口。测试只用假设备。 |
 | `make demo` | 50 Hz 虚拟时钟，12 秒共 600 帧，模拟总线乱序回包。输出到 `runs/demo/` 下的 `report.html`、`ticks.jsonl` 和 `summary.json`。 |
-| `make sim-smoke` | 固定骨盆做 19 个小角度脉冲，另一次释放基座验证重力和双足接触。结果在 `runs/sim/summary.json`。 |
+| `make sim-smoke` | 固定骨盆做 19 个小角度脉冲，另一次释放基座验证重力和双足接触。生成并回读 `runs/sim/scene.xml`，结果在 `runs/sim/summary.json`。 |
 | `make replay` | 重新计算所有帧，校验状态、原因、目标和编码。另在内存中改动第 175 帧，必须检出差异。 |
 | `make simulate` | 真实 CPU MuJoCo 自由基座、2 ms 步长，共 6,000 步。用仿真反馈执行相同故障脚本，输出 `runs/free/report.html`。 |
 
@@ -46,7 +46,7 @@ make simulate
 
 *本机实际渲染。模型外形来自 Rhoban / Marc Duclusaud，配色、关节高亮和界面由本项目实现。截图按 CC BY-NC-SA 4.0 提供。*
 
-`make view` 默认固定骨盆，青色标出当前关节所带动的连杆。左上角显示名称、舵机 ID、角度、目标、帧号与状态。鼠标拖动旋转，滚轮缩放。
+`make view` 默认固定骨盆，青色标出当前关节所带动的连杆。左上角显示名称、舵机 ID、角度、目标、仿真限位、帧号与状态。鼠标拖动旋转，滚轮缩放。
 
 | 操作 | 作用 |
 |---|---|
@@ -79,7 +79,13 @@ make cad ARGS=--fetch
 open runs/cad/index.html
 ```
 
-**仅供断电试装。** 原配置中存在会碰撞的关节端点。在查看器中选择带 × 的姿态即可定位。装配 CAD 未经实物、强度或步态验证，`make view` 仍使用 M0 的 MuJoCo 代理模型。
+**打印件仅供断电试装。** 装配查看器保留原范围内的碰撞反例，选带 × 的姿态可定位。MuJoCo 使用收窄后的范围，例如左右膝上限从 1.90 调为 1.24 rad。扫描未覆盖所有组合，不能将仿真角度写入实机标定。
+
+### 从 CAD 复核物理模型
+
+日常查看无需重建。改机械参数时，使用与打印件相同的 `--dimensions`，分别运行 `make dynamics ARGS=--fetch` 和 `make sweep ARGS=--fetch`。前者导出网格、碰撞体和惯量，后者扫描单轴及组合姿态。默认写入 `runs/`，不覆盖仓库内的[已审阅模型](models/cad)。[参数化重建和复核](docs/dynamics.md) · [扫描结果](docs/sweep.md)
+
+升级后请重新运行 `make demo`、`make simulate` 生成回放。旧日志、旧检查点和旧策略包与新模型不兼容。
 
 ## 采购与试装前先核对三项
 
@@ -101,7 +107,7 @@ open runs/servo/index.html runs/fit/index.html runs/cad/index.html
 
 **先买两轴台架用量。** [fanhao375 的首台记录与接线模型所用板号不同](docs/fanhao.md)。请卖家提供当批 C1 正反面和 U11 近照，核对 R33 贴装、排针高度和转接线两端针序。准备 ZERO 3W 1 GB、64 GB TF、C1 各一，同批 HD-1910-C001 两颗、限流电源和独立急停。HAT 刚性固定在躯干，暂不买独立 IMU。
 
-**接线注意**　C1 的 J13/J14 共用一路三针 TTL，J3/J11 为四针 RS485。三针口的 +BATT 与降压输入相连，禁止经 HAT 给 19 轴分配动力。先做[断电导通和分支保护检查](docs/hardware.md#接线核查表)。以上几何检查不改变 M0 动力学模型，实物、供电和承力均待验证。
+**接线注意**　C1 的 J13/J14 共用一路三针 TTL，J3/J11 为四针 RS485。三针口的 +BATT 与降压输入相连，禁止经 HAT 给 19 轴分配动力。先做[断电导通和分支保护检查](docs/hardware.md#接线核查表)。供电和承力仍待实物验证。
 
 ## 从离线验证到装机
 
@@ -112,6 +118,6 @@ open runs/servo/index.html runs/fit/index.html runs/cad/index.html
 
 ## 代码和许可
 
-- [关节表](configs/joints.json)是 19 轴的唯一映射。前 18 个对应策略，头部 ID 51 独立保持。内部使用 m、s、rad，躯干坐标前左上。
+- [关节表](configs/joints.json)定义 19 轴映射、限速和扫描范围。运行时按[扫描清单](models/cad/sweep.json)收窄仿真角域。前 18 个对应策略，头部 ID 51 独立保持。内部使用 m、s、rad，躯干坐标前左上。
 - [控制逻辑](src/mb/control.py)由模拟、物理和回放共享。[策略接口](src/mb/policy.py)固定 FP32、batch 1、63 输入、18 输出。[测试](tests/)和 [CPU 工作流](.github/workflows/cpu.yml)不接触硬件。
 - [软件 GPL v3](LICENSE)。机械派生资料适用 CC BY-NC-SA 4.0。上游资产、第三方许可和修改范围见[来源说明](docs/upstream.md)。请勿提交私有标定、下载的模型、检查点及原始运行目录。

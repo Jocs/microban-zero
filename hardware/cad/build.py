@@ -76,11 +76,15 @@ def bom(record):
     return "\n".join(lines + ["", formats.LICENSE, ""])
 
 
-def generate(root, params, chain, only_gauges):
-    dimensions = {k: asdict(v) for k, v in params.items()}
+def dimensions(params):
+    values = {k: asdict(v) for k, v in params.items()}
     for key in PROXY_ONLY:
-        del dimensions["interface"][key]
-    write_json(root / "dimensions.json", dimensions)
+        del values["interface"][key]
+    return values
+
+
+def generate(root, params, chain, only_gauges):
+    write_json(root / "dimensions.json", dimensions(params))
     kit = Kit(params["interface"]) if only_gauges else make_kit(params)
     placements = check.axes(kit, chain) if not only_gauges else {}
     models = {k: check.mesh(v.shape, k) for k, v in kit.parts.items()}

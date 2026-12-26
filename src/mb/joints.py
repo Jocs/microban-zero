@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite, tau
 from pathlib import Path
 
@@ -10,7 +10,9 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / "configs/joints.json"
-CONFIG_HASH = hashlib.sha256(TABLE.read_bytes()).hexdigest()
+SWEEP = ROOT / "models/cad/sweep.json"
+FEEDBACK_TOLERANCE = 0.002  # radians, includes encoder quantisation
+CONFIG_HASH = hashlib.sha256(TABLE.read_bytes() + SWEEP.read_bytes()).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -41,7 +43,31 @@ def read_table(path):
     return tuple(items)
 
 
-JOINTS = read_table(TABLE)
+def simulation_joints(original, sweep):
+    """Apply only reviewed, narrower limits. Never fall back to the original scan domain."""
+    domain = {j.name: [j.lower, j.upper] for j in original}
+    if (
+        sweep["stage"] != "SIMULATION_ONLY"
+        or sweep["production_allowed"] is not False
+        or sweep["original_limits"] != domain
+        or sweep["limits"].keys() != domain.keys()
+    ):
+        raise ValueError("CAD sweep does not match the joint table")
+    result = []
+    for j in original:
+        low, high = sweep["limits"][j.name]
+        if (
+            any(type(x) not in (float, int) for x in (low, high))
+            or not j.lower <= low <= 0 <= high <= j.upper
+            or low == high
+        ):
+            raise ValueError(f"Invalid simulation range: {j.name}")
+        result.append(replace(j, lower=low, upper=high))
+    return tuple(result)
+
+
+SCAN_DOMAIN = read_table(TABLE)
+JOINTS = simulation_joints(SCAN_DOMAIN, json.loads(SWEEP.read_text()))
 NAMES = tuple(j.name for j in JOINTS)
 WALK = NAMES[:-1]
 LOWER, UPPER, RATE = (np.array([getattr(j, k) for j in JOINTS]) for k in ("lower", "upper", "rate"))

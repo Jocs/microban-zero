@@ -1,4 +1,4 @@
-"""Cross-check a pinned URDF against proxy MJCF, then screen packaging in torso coordinates."""
+"""Cross-check a pinned URDF against the CAD-derived MJCF, then screen packaging in torso coordinates."""
 
 import argparse
 import json
@@ -7,7 +7,7 @@ import re
 import mujoco as mj
 import numpy as np
 
-from mb.assets import ORIGIN
+from mb.assets import ORIGIN, verify
 from mb.joints import NAMES, ROOT
 from mb.records import metadata, save
 from mb.sim import load_model
@@ -47,10 +47,15 @@ def check_pose(model, state, tree, angles):
     mj.mj_forward(model, state)
     origin = state.body("torso").xpos
     offsets, lengths, directions, reflection = {}, [], [], []
-    points = {}
+    points, slides = {}, {}
     for name in NAMES:
         idx = model.joint(name).id
         xyz = (state.xanchor[idx] - origin) * 1000
+        # HD and the URDF may reference different points on the same shaft.
+        # Compare at the URDF station, keeping the CAD center offset observable.
+        slide = float((anchors[name] - xyz) @ state.xaxis[idx])
+        slides[name] = round(slide, 6)
+        xyz += slide * state.xaxis[idx]
         lengths.append(np.linalg.norm(anchors[name] - xyz))
         directions.append(np.linalg.norm(axes[name] - state.xaxis[idx]))
         points[name] = xyz.round(5).tolist()
@@ -72,11 +77,16 @@ def check_pose(model, state, tree, angles):
     left, right = frames["left_foot"], frames["right_foot"]
     reflection.append(np.linalg.norm(REFLECT @ left[0] - right[0]))
     directions.append(np.linalg.norm(REFLECT @ left[1] @ REFLECT - right[1]))
-    lengths.append(np.linalg.norm(frames["imu"][0] - 1000 * (state.site("imu").xpos - origin)))
+    imu = state.site("imu")
+    lengths.append(1000 * np.linalg.norm(imu.xpos - state.geom("c1_u11").xpos))
+    directions.append(np.linalg.norm(imu.xmat - state.body("torso").xmat))
+    points["imu"] = ((imu.xpos - origin) * 1000).round(5).tolist()
     return {
         "q_rad": angles,
         "xyz_mm": points,
         "axis_offset_mm": offsets,
+        "cad_center_to_urdf_along_axis_mm": slides,
+        "original_imu_mm": frames["imu"][0].tolist(),
         "max_fk_mm": float(max(lengths)),
         "max_mirror_mm": float(max(reflection)),
         "max_direction_error": float(max(directions)),
@@ -133,10 +143,10 @@ def bounds(model, state):
         a = model.mesh_vertadr[mid]
         verts = model.mesh_vert[a : a + model.mesh_vertnum[mid]]
         xyz = verts @ state.geom_xmat[gid].reshape(3, 3).T + state.geom_xpos[gid]
-        xyz = (xyz - state.body("torso").xpos) * 1000
+        xyz = (xyz - state.body("trunk").xpos) * 1000
         group = (
             "torso_motor"
-            if name.startswith("xl330") and model.body(geom.bodyid[0]).name == "torso"
+            if name.startswith("xl330") and model.body(geom.bodyid[0]).name == "trunk"
             else name
         )
         groups.setdefault(group, []).append(np.stack([xyz.min(0), xyz.max(0)]).round(3))
@@ -190,9 +200,11 @@ def review(urdf, pcb):
     poses = {
         name: check_pose(model, state, tree, mirrored(angles)) for name, angles in PROBES.items()
     }
-    mj.mj_resetData(model, state)
-    mj.mj_forward(model, state)
-    boxes, hat = bounds(model, state), hat_outline(pcb)
+    # The packaging projection is explicitly a comparison with the old XL330 housing.
+    original = mj.MjModel.from_xml_path(str(verify()))
+    state = mj.MjData(original)
+    mj.mj_forward(original, state)
+    boxes, hat = bounds(original, state), hat_outline(pcb)
     envelope = margins(boxes, hat)
     zero = poses["zero"]["xyz_mm"]
 

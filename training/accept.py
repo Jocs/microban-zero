@@ -11,6 +11,7 @@ from functools import lru_cache
 import numpy as np
 
 from mb.control import Controller, imu_sample, packet, request
+from mb.joints import FEEDBACK_TOLERANCE, JOINTS
 from mb.policy import OnnxPolicy
 from mb.sim import load_model
 
@@ -33,6 +34,21 @@ SHORT = tuple((k, 12, v, w) for k, _, v, w in PLAN)
 TRIALS = tuple(itertools.product((0, 1, 2), (0.0, 0.012), range(5)))
 
 
+def limit_violations(rows):
+    """Report the same FP32 measurements the controller checked, including simulated bias."""
+    measured = {r["id"]: float(np.float32(r["q"])) for r in rows}
+    return [
+        dict(
+            name=j.name,
+            measured_rad=measured[j.id],
+            bounds_rad=[j.lower, j.upper],
+            tolerance_rad=FEEDBACK_TOLERANCE,
+        )
+        for j in JOINTS
+        if not j.lower - FEEDBACK_TOLERANCE <= measured[j.id] <= j.upper + FEEDBACK_TOLERANCE
+    ]
+
+
 def evaluate(env, policy, domain, seed, plan=PLAN):
     env.reset(seed, domain)
     env.reference, env.clip, env.scale = policy.reference, policy.clip, policy.scale
@@ -41,6 +57,7 @@ def evaluate(env, policy, domain, seed, plan=PLAN):
     frames = 0
     controller = Controller(policy, simulation=True)
     fault = None
+    limit_feedback = []
     for phase, length, vx, wz in plan:
         command = np.array([vx, 0, wz])
         origin = env.data.qpos[:2].copy()
@@ -50,15 +67,16 @@ def evaluate(env, policy, domain, seed, plan=PLAN):
         last_motion = 0
         for f in range(length):
             ms = frames * 20
-            data = env.data
-            rows = packet(data.qpos[env.plant.q] + env.bias, data.qvel[env.plant.v])
-            gyro = data.qvel[3:6] + env.rng.normal(0, env.domain.noise, 3)
+            q, gyro = env.sense()
+            rows = packet(q, env.data.qvel[env.plant.v])
             imu = imu_sample(ms, gyro, -env.rotation[2])
             mode = "WALK" if vx or wz or phase == "zero_speed" else "STOP"
             req = request(ms, "SIM_ARM" if not frames else mode, command)
             out = controller.tick(ms, rows, imu, req)
             if out["target"] is None:
                 fault = out["reason"] or out["state"]
+                if fault == "feedback_limit":
+                    limit_feedback = limit_violations(rows)
                 break
             _, info = env.step(controller.previous, command, np.array(out["target"]))
             frames += 1
@@ -83,13 +101,19 @@ def evaluate(env, policy, domain, seed, plan=PLAN):
         if stats["fall"] or fault:
             break
     metrics = dict(
-        seed=seed, fault=fault, domain=asdict(domain), frames=frames, segments=segments, **stats
+        seed=seed,
+        fault=fault,
+        limit_feedback=limit_feedback,
+        domain=asdict(domain),
+        frames=frames,
+        segments=segments,
+        **stats,
     )
     checks = {
         "controller": fault is None,
         "upright": not stats["fall"],
         "no_collision": not stats["collision"],
-        "no_limit": not stats["limit"],
+        "no_limit": not stats["limit"] and not limit_feedback,
     }
     if frames == sum(p[1] for p in PLAN) and plan == PLAN:
         s = segments

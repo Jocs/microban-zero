@@ -10,9 +10,9 @@ from pathlib import Path
 import mujoco as mj
 import numpy as np
 
-from mb.joints import JOINTS, ROOT
+from mb.assets import verify as verify_reference
+from mb.joints import ROOT, SCAN_DOMAIN
 from mb.records import metadata, save
-from mb.sim import load_model
 
 from .mount_c1_step import ARCHIVE_SHA, BOUNDS
 from .mount_drawing import render
@@ -126,7 +126,7 @@ def meshes(model, state):
     centers = []
     halves = []
     names = []
-    torso = state.body("torso").xpos
+    torso = state.body("trunk").xpos
     fixed = {}
     for i, kind in enumerate(model.geom_type):
         if kind != mj.mjtGeom.mjGEOM_MESH:
@@ -136,7 +136,7 @@ def meshes(model, state):
         first = model.mesh_vertadr[mid]
         vertices = model.mesh_vert[first : first + model.mesh_vertnum[mid]]
         xyz = vertices @ state.geom_xmat[i].reshape(3, 3).T + state.geom_xpos[i]
-        if model.body(bid).name == "torso":
+        if model.body(bid).name == "trunk":
             if name == "chest":
                 chest = (xyz - torso) * 1000
             if name == "trunk_top":
@@ -170,7 +170,7 @@ def sweep(model, p):
         if "/xl330" in name:
             halves[i] += motor_pad
     rot0 = state.xmat[ids].reshape(-1, 3, 3).transpose(0, 2, 1)
-    origin = state.body("torso").xpos.copy()
+    origin = state.body("trunk").xpos.copy()
     q = state.qpos
     neutral = centers + 1000 * (state.xpos[ids] - origin)
     rest = np.stack([neutral - halves, neutral + halves], axis=1)
@@ -184,14 +184,14 @@ def sweep(model, p):
             return "arm" if "shoulder" in name or "elbow" in name else "leg"
 
         joints = [
-            j for j in JOINTS if not j.name.startswith("right_") and category(j.name) == chain
+            j for j in SCAN_DOMAIN if not j.name.startswith("right_") and category(j.name) == chain
         ]
         values = [np.linspace(j.lower, j.upper, n) for j in joints]
         counts[chain] = n ** len(joints)
         left = [model.joint(j.name).qposadr[0] for j in joints]
         right = [model.joint(j.name.replace("left_", "right_")).qposadr[0] for j in joints]
         signs = np.array([-1 if j.name.endswith(("yaw", "roll")) else 1 for j in joints])
-        q[:] = 0
+        q[:] = model.qpos0
         for angles in product(*values):
             q[left] = angles
             q[right] = angles * signs
@@ -420,7 +420,8 @@ def fixed_clearances(zones, fixed, p):
 
 
 def review(p):
-    model = load_model(False)
+    # Historical rear carrier study uses the unmodified upstream assembly only.
+    model = mj.MjModel.from_xml_path(str(verify_reference()))
     holes, fixed, names, swept, rest, counts = sweep(model, p)
     result = geometry(p, holes)
     zones = result["zones_mm"]
@@ -443,7 +444,7 @@ def review(p):
         result["failures"].append("back_plane")
     state = mj.MjData(model)
     mj.mj_forward(model, state)
-    torso = state.body("torso")
+    torso = state.body("trunk")
     baseline_x = float((torso.subtree_com[0] - torso.xpos[0]) * 1000)
     old_mass = float(model.body_mass.sum() * 1000)
     # Deliberately add loads without subtracting unmeasured electronics in the original.

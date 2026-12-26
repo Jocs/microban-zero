@@ -73,6 +73,6 @@ printf '%s\n' '{"board":"Pollen RPI_Robot_HAT C1","molded_exit":true,"plug_reach
 make mount ARGS='--profile local/mount-negative.json --out runs/mount-negative'
 ```
 
-**质心敏感性**　以 M0 零位 875.91 g、X = 2.739 为基准，假定额外增加电子件 40 g 和框架 20 g，未扣除原机部件。按各质量乘 X 坐标的加权均值，直出方案质心约后移 3.68 mm，侧出约 3.59 mm。以胸壁为支点的附加静力矩分别约 0.01273 与 0.01195 N·m。实际重量、惯量、跌落冲击及承力必须另核。
+**质心敏感性**　此历史方案单独用原版 XL330 模型零位 818.91 g、X = 2.690 mm 为基准，假定额外增加电子件 40 g 和框架 20 g，未扣除原机部件。按各质量乘 X 坐标的加权均值，直出方案质心约后移 3.91 mm，侧出约 3.82 mm。以胸壁为支点的附加静力矩分别约 0.01273 与 0.01195 N·m。实际重量、惯量、跌落冲击及承力必须另核。
 
 胸部几何基于 © 2026 Marc Duclusaud 的 Microban，改为上胸横向转接板、定位舌及护板。派生几何及纸样沿用 [CC BY-NC-SA 4.0](https://github.com/Rhoban/microban/blob/d0a128d180ecfce69eaaf31b295a0fce31280bfd/cad/LICENSE)。其他资料按[上游来源说明](hardware.md)查阅，未再分发板图。

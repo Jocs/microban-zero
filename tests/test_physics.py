@@ -17,7 +17,10 @@ def test_gravity_and_pulses(tmp_path):
     assert result["fixed_nv"] == 19 and result["free_nv"] == 25
     assert result["free_steps"] == 500
     assert result["foot_contacts"] == ["left", "right"]
-    assert abs(result["mass_kg"] - result["original_kg"] - 0.057) < 1e-6
+    assert result["mass_kg"] == pytest.approx(result["cad_assembly"]["mass_kg"])
+    assert result["mass_kg"] == pytest.approx(0.892376, abs=1e-5)
+    assert result["original_kg"] == pytest.approx(0.81890954)
+    assert result["hardware"] == "NOT_RUN"
     assert len(result["joints"]) == 19
     assert all(row["target"] * row["q"] > 0 for row in result["joints"])
 

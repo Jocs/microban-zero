@@ -41,8 +41,8 @@ input{width:100%;accent-color:#00796d}.muted,footer{font-size:13px;color:#536974
 <script>
 const el=id=>document.getElementById(id),{summary:s,data:d,names,ids}=JSON.parse(el('records').textContent);
 if(s.backend==="MuJoCo CPU"){
- el('backend').textContent="MuJoCo · proxy / MOCK　·　50 Hz";
- el('intro').textContent="自由基座物理仿真，策略为 MOCK。第 401 帧禁用执行器，其后机身可能倒地。通过条件仅为故障保护。点击事件或拖动时间轴检查记录。";
+ el('backend').textContent="MuJoCo · CAD / MOCK　·　50 Hz";
+ el('intro').textContent="改型 CAD 自由基座仿真，动力学参数为估算值，策略为 MOCK。第 401 帧禁用执行器，其后机身可能倒地。通过条件仅为故障保护。点击事件或拖动时间轴检查记录。";
 }
 el('status').textContent=s.result+' · 预期故障';el('run').textContent='Run '+s.run_id+'　·　'+s.timebase+'　·　配置 '+s.joint_sha256.slice(0,12);
 names.forEach((n,i)=>el('axis').add(new Option('ID '+ids[i]+'  '+n,i)));

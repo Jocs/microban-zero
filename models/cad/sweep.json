@@ -1,0 +1,2357 @@
+{
+  "stage": "SIMULATION_ONLY",
+  "hardware": "NOT_RUN",
+  "production_allowed": false,
+  "upstream": "d0a128d180ecfce69eaaf31b295a0fce31280bfd",
+  "dimensions": {
+    "interface": {
+      "length": 34,
+      "width": 20,
+      "depth": 23,
+      "shaft_offset": 9.5,
+      "bolt_span": 30,
+      "bolt_width": 16,
+      "face_span": 29,
+      "disc_diameter": 16,
+      "pcd": 12,
+      "head_od": 5,
+      "front_projection": 0.8,
+      "rear_projection": 0.4,
+      "center_clearance": 6.2,
+      "pass_hole": 2.2,
+      "plate": 2.4,
+      "plug_length": 9
+    },
+    "legs": {
+      "roll_shift": 2.6,
+      "nut_flats": 4.2,
+      "case_gap": 0.1,
+      "wire_diameter": 3
+    },
+    "torso": {
+      "case_gap": 0.15,
+      "disc_gap": 0.8,
+      "header_gap": 10,
+      "pin_reach": 8.5,
+      "j14_exit": 12,
+      "bend_radius": 8,
+      "battery_depth": 18.5,
+      "battery_width": 40,
+      "battery_height": 75
+    },
+    "upper": {
+      "gap": 0.1,
+      "elbow_shift": 1.0,
+      "wire_diameter": 3,
+      "wire_length": 4.5
+    }
+  },
+  "geometry_id": "6f94716a7390273f7c7320603d2c44ce30af237a59c815075d64f03b3745d4a3",
+  "parts": 148,
+  "overlap_threshold_mm3": 0.001,
+  "step_rad": 0.01,
+  "resolution_rad": 0.0001,
+  "margin_rad": 0.05,
+  "pair_margin_rad": 0.01,
+  "original_limits": {
+    "right_shoulder_pitch": [
+      -1,
+      1
+    ],
+    "right_shoulder_roll": [
+      -1,
+      0
+    ],
+    "right_elbow": [
+      -1.4,
+      1.4
+    ],
+    "right_hip_yaw": [
+      -0.8,
+      0.8
+    ],
+    "right_hip_roll": [
+      -0.5,
+      0.5
+    ],
+    "right_hip_pitch": [
+      -1.2,
+      1.2
+    ],
+    "right_knee": [
+      -0.6,
+      1.9
+    ],
+    "right_ankle_pitch": [
+      -1.1,
+      0.55
+    ],
+    "right_ankle_roll": [
+      -0.5,
+      0.5
+    ],
+    "left_shoulder_pitch": [
+      -1,
+      1
+    ],
+    "left_shoulder_roll": [
+      0,
+      1
+    ],
+    "left_elbow": [
+      -1.4,
+      1.4
+    ],
+    "left_hip_yaw": [
+      -0.8,
+      0.8
+    ],
+    "left_hip_roll": [
+      -0.5,
+      0.5
+    ],
+    "left_hip_pitch": [
+      -1.2,
+      1.2
+    ],
+    "left_knee": [
+      -0.6,
+      1.9
+    ],
+    "left_ankle_pitch": [
+      -1.1,
+      0.55
+    ],
+    "left_ankle_roll": [
+      -0.5,
+      0.5
+    ],
+    "head": [
+      -1.3,
+      1.3
+    ]
+  },
+  "initial_limits": {
+    "right_shoulder_pitch": [
+      -1,
+      1
+    ],
+    "right_shoulder_roll": [
+      -1,
+      0
+    ],
+    "right_elbow": [
+      -1.4,
+      1.4
+    ],
+    "right_hip_yaw": [
+      -0.36,
+      0.19
+    ],
+    "right_hip_roll": [
+      -0.5,
+      0.04
+    ],
+    "right_hip_pitch": [
+      -0.36,
+      0.33
+    ],
+    "right_knee": [
+      -0.6,
+      1.24
+    ],
+    "right_ankle_pitch": [
+      -0.33,
+      0.36
+    ],
+    "right_ankle_roll": [
+      -0.5,
+      0.5
+    ],
+    "left_shoulder_pitch": [
+      -1,
+      1
+    ],
+    "left_shoulder_roll": [
+      0,
+      1
+    ],
+    "left_elbow": [
+      -1.4,
+      1.4
+    ],
+    "left_hip_yaw": [
+      -0.19,
+      0.36
+    ],
+    "left_hip_roll": [
+      -0.04,
+      0.5
+    ],
+    "left_hip_pitch": [
+      -0.36,
+      0.33
+    ],
+    "left_knee": [
+      -0.6,
+      1.24
+    ],
+    "left_ankle_pitch": [
+      -0.33,
+      0.36
+    ],
+    "left_ankle_roll": [
+      -0.5,
+      0.5
+    ],
+    "head": [
+      -1.3,
+      1.3
+    ]
+  },
+  "before": {
+    "pairs": {
+      "count": 613,
+      "conflicts": [
+        {
+          "angles_rad": {
+            "right_hip_yaw": -0.36,
+            "right_hip_roll": -0.5
+          },
+          "overlaps_mm3": [
+            [
+              "right_hip_dbl_block",
+              "right_radius",
+              2.30588
+            ]
+          ],
+          "swept": "right_hip_yaw",
+          "first": {
+            "clear_rad": -0.3034375,
+            "blocked_rad": -0.30351562,
+            "overlaps_mm3": [
+              [
+                "right_hip_dbl_block",
+                "right_radius",
+                0.00105
+              ]
+            ]
+          }
+        },
+        {
+          "angles_rad": {
+            "left_hip_yaw": 0.36,
+            "left_hip_roll": 0.5
+          },
+          "overlaps_mm3": [
+            [
+              "left_hip_dbl_block",
+              "left_radius",
+              2.30593
+            ]
+          ],
+          "swept": "left_hip_yaw",
+          "first": {
+            "clear_rad": 0.3034375,
+            "blocked_rad": 0.30351562,
+            "overlaps_mm3": [
+              [
+                "left_hip_dbl_block",
+                "left_radius",
+                0.00105
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    "mirrored_pairs": {
+      "count": 128,
+      "conflicts": [
+        {
+          "angles_rad": {
+            "left_hip_yaw": -0.19,
+            "right_hip_yaw": 0.19,
+            "left_hip_roll": -0.04,
+            "right_hip_roll": 0.04
+          },
+          "overlaps_mm3": [
+            [
+              "left_foot",
+              "right_foot",
+              137.63053
+            ]
+          ],
+          "swept": "left_hip_yaw",
+          "first": {
+            "clear_rad": -0.13515625,
+            "blocked_rad": -0.13523438,
+            "overlaps_mm3": [
+              [
+                "left_foot",
+                "right_foot",
+                0.00112
+              ]
+            ]
+          }
+        },
+        {
+          "angles_rad": {
+            "left_hip_yaw": -0.19,
+            "right_hip_yaw": 0.19,
+            "left_hip_pitch": -0.36,
+            "right_hip_pitch": -0.36
+          },
+          "overlaps_mm3": [
+            [
+              "left_foot",
+              "right_foot",
+              621.6978
+            ]
+          ],
+          "swept": "left_hip_yaw",
+          "first": {
+            "clear_rad": -0.12734375,
+            "blocked_rad": -0.12742188,
+            "overlaps_mm3": [
+              [
+                "left_foot",
+                "right_foot",
+                0.00206
+              ]
+            ]
+          }
+        },
+        {
+          "angles_rad": {
+            "left_hip_yaw": -0.19,
+            "right_hip_yaw": 0.19,
+            "left_knee": -0.6,
+            "right_knee": -0.6
+          },
+          "overlaps_mm3": [
+            [
+              "left_foot",
+              "right_foot",
+              405.26985
+            ]
+          ],
+          "swept": "left_hip_yaw",
+          "first": {
+            "clear_rad": -0.13734375,
+            "blocked_rad": -0.13742188,
+            "overlaps_mm3": [
+              [
+                "left_foot",
+                "right_foot",
+                0.00182
+              ]
+            ]
+          }
+        },
+        {
+          "angles_rad": {
+            "left_hip_yaw": -0.19,
+            "right_hip_yaw": 0.19,
+            "left_ankle_roll": -0.5,
+            "right_ankle_roll": 0.5
+          },
+          "overlaps_mm3": [
+            [
+              "left_foot",
+              "right_foot",
+              204.78795
+            ]
+          ],
+          "swept": "left_hip_yaw",
+          "first": {
+            "clear_rad": -0.09164062,
+            "blocked_rad": -0.09171875,
+            "overlaps_mm3": [
+              [
+                "left_foot",
+                "right_foot",
+                0.001
+              ]
+            ]
+          }
+        },
+        {
+          "angles_rad": {
+            "left_hip_yaw": 0.36,
+            "right_hip_yaw": -0.36,
+            "left_hip_roll": 0.5,
+            "right_hip_roll": -0.5
+          },
+          "overlaps_mm3": [
+            [
+              "left_hip_dbl_block",
+              "left_radius",
+              2.30593
+            ],
+            [
+              "right_hip_dbl_block",
+              "right_radius",
+              2.30588
+            ]
+          ],
+          "swept": "left_hip_yaw",
+          "first": {
+            "clear_rad": 0.3034375,
+            "blocked_rad": 0.30351562,
+            "overlaps_mm3": [
+              [
+                "left_hip_dbl_block",
+                "left_radius",
+                0.00105
+              ],
+              [
+                "right_hip_dbl_block",
+                "right_radius",
+                0.00105
+              ]
+            ]
+          }
+        },
+        {
+          "angles_rad": {
+            "left_hip_yaw": 0.36,
+            "right_hip_yaw": -0.36,
+            "left_hip_pitch": 0.33,
+            "right_hip_pitch": 0.33
+          },
+          "overlaps_mm3": [
+            [
+              "left_foot",
+              "right_foot",
+              652.33492
+            ]
+          ],
+          "swept": "left_hip_yaw",
+          "first": {
+            "clear_rad": 0.21359375,
+            "blocked_rad": 0.21367188,
+            "overlaps_mm3": [
+              [
+                "left_foot",
+                "right_foot",
+                0.00148
+              ]
+            ]
+          }
+        },
+        {
+          "angles_rad": {
+            "left_hip_yaw": 0.36,
+            "right_hip_yaw": -0.36,
+            "left_knee": 1.24,
+            "right_knee": 1.24
+          },
+          "overlaps_mm3": [
+            [
+              "left_foot",
+              "right_foot",
+              1299.27853
+            ]
+          ],
+          "swept": "left_hip_yaw",
+          "first": {
+            "clear_rad": 0.19921875,
+            "blocked_rad": 0.19929687,
+            "overlaps_mm3": [
+              [
+                "left_foot",
+                "right_foot",
+                0.00101
+              ]
+            ]
+          }
+        },
+        {
+          "angles_rad": {
+            "left_hip_yaw": 0.36,
+            "right_hip_yaw": -0.36,
+            "left_ankle_roll": -0.5,
+            "right_ankle_roll": 0.5
+          },
+          "overlaps_mm3": [
+            [
+              "left_foot",
+              "right_foot",
+              0.03466
+            ]
+          ],
+          "swept": "left_hip_yaw",
+          "first": {
+            "clear_rad": 0.34492187,
+            "blocked_rad": 0.345,
+            "overlaps_mm3": [
+              [
+                "left_foot",
+                "right_foot",
+                0.00103
+              ]
+            ]
+          }
+        },
+        {
+          "angles_rad": {
+            "left_hip_roll": -0.04,
+            "right_hip_roll": 0.04,
+            "left_ankle_roll": -0.5,
+            "right_ankle_roll": 0.5
+          },
+          "overlaps_mm3": [
+            [
+              "left_foot",
+              "right_foot",
+              0.46805
+            ]
+          ],
+          "swept": "left_ankle_roll",
+          "first": {
+            "clear_rad": -0.4940625,
+            "blocked_rad": -0.49414062,
+            "overlaps_mm3": [
+              [
+                "left_foot",
+                "right_foot",
+                0.00109
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "limits": {
+    "right_shoulder_pitch": [
+      -1,
+      1
+    ],
+    "right_shoulder_roll": [
+      -1,
+      0
+    ],
+    "right_elbow": [
+      -1.4,
+      1.4
+    ],
+    "right_hip_yaw": [
+      -0.18,
+      0.08
+    ],
+    "right_hip_roll": [
+      -0.5,
+      0.04
+    ],
+    "right_hip_pitch": [
+      -0.36,
+      0.33
+    ],
+    "right_knee": [
+      -0.6,
+      1.24
+    ],
+    "right_ankle_pitch": [
+      -0.33,
+      0.36
+    ],
+    "right_ankle_roll": [
+      -0.5,
+      0.48
+    ],
+    "left_shoulder_pitch": [
+      -1,
+      1
+    ],
+    "left_shoulder_roll": [
+      0,
+      1
+    ],
+    "left_elbow": [
+      -1.4,
+      1.4
+    ],
+    "left_hip_yaw": [
+      -0.08,
+      0.18
+    ],
+    "left_hip_roll": [
+      -0.04,
+      0.5
+    ],
+    "left_hip_pitch": [
+      -0.36,
+      0.33
+    ],
+    "left_knee": [
+      -0.6,
+      1.24
+    ],
+    "left_ankle_pitch": [
+      -0.33,
+      0.36
+    ],
+    "left_ankle_roll": [
+      -0.48,
+      0.5
+    ],
+    "head": [
+      -1.3,
+      1.3
+    ]
+  },
+  "scans": {
+    "right_shoulder_pitch_lower": {
+      "end_rad": -1,
+      "samples": 100,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "right_shoulder_pitch_upper": {
+      "end_rad": 1,
+      "samples": 100,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "right_shoulder_roll_lower": {
+      "end_rad": -1,
+      "samples": 100,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "right_elbow_lower": {
+      "end_rad": -1.4,
+      "samples": 140,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "right_elbow_upper": {
+      "end_rad": 1.4,
+      "samples": 140,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "right_hip_yaw_lower": {
+      "end_rad": -0.8,
+      "samples": 80,
+      "blocked": 39,
+      "first": {
+        "clear_rad": -0.41976563,
+        "blocked_rad": -0.41984375,
+        "overlaps_mm3": [
+          [
+            "right_femur",
+            "right_radius",
+            0.00108
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "right_femur",
+          "right_radius",
+          559.82806
+        ],
+        [
+          "hd_right_hip_pitch",
+          "right_radius",
+          0.00207
+        ],
+        [
+          "drive_right_hip_pitch",
+          "right_radius",
+          94.59074
+        ]
+      ]
+    },
+    "right_hip_yaw_upper": {
+      "end_rad": 0.8,
+      "samples": 80,
+      "blocked": 27,
+      "first": {
+        "clear_rad": 0.536875,
+        "blocked_rad": 0.53695313,
+        "overlaps_mm3": [
+          [
+            "left_foot",
+            "right_foot",
+            0.00124
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "left_foot",
+          "right_foot",
+          334.12603
+        ]
+      ]
+    },
+    "right_hip_roll_lower": {
+      "end_rad": -0.5,
+      "samples": 50,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "right_hip_roll_upper": {
+      "end_rad": 0.5,
+      "samples": 50,
+      "blocked": 23,
+      "first": {
+        "clear_rad": 0.2728125,
+        "blocked_rad": 0.27289063,
+        "overlaps_mm3": [
+          [
+            "hd_left_ankle_pitch",
+            "right_foot",
+            0.00193
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "hd_left_knee",
+          "right_tibia",
+          261.94674
+        ],
+        [
+          "hd_left_knee",
+          "right_ankle_dbl_block",
+          60.65504
+        ],
+        [
+          "idler_left_knee",
+          "right_tibia",
+          0.3186
+        ],
+        [
+          "left_femur",
+          "right_tibia",
+          39.10415
+        ],
+        [
+          "left_tibia",
+          "right_tibia",
+          91.86789
+        ],
+        [
+          "left_tibia",
+          "hd_right_ankle_roll",
+          183.80865
+        ],
+        [
+          "left_tibia",
+          "idler_right_ankle_roll",
+          100.05834
+        ],
+        [
+          "left_tibia",
+          "hd_right_ankle_pitch",
+          1690.63689
+        ],
+        [
+          "left_tibia",
+          "right_foot",
+          137.65737
+        ],
+        [
+          "left_tibia",
+          "right_ankle_dbl_block",
+          359.16005
+        ],
+        [
+          "left_tibia",
+          "right_ankle_spacer",
+          16.52628
+        ],
+        [
+          "left_tibia",
+          "wire_right_ankle_pitch",
+          0.33317
+        ],
+        [
+          "hd_left_ankle_roll",
+          "hd_right_ankle_roll",
+          2725.07555
+        ],
+        [
+          "hd_left_ankle_roll",
+          "right_foot",
+          3606.77231
+        ],
+        [
+          "drive_left_ankle_roll",
+          "right_foot",
+          426.76065
+        ],
+        [
+          "idler_left_ankle_roll",
+          "right_foot",
+          359.02994
+        ],
+        [
+          "hd_left_ankle_pitch",
+          "right_tibia",
+          468.83229
+        ],
+        [
+          "hd_left_ankle_pitch",
+          "hd_right_ankle_pitch",
+          3371.90134
+        ],
+        [
+          "hd_left_ankle_pitch",
+          "idler_right_ankle_pitch",
+          476.55105
+        ],
+        [
+          "hd_left_ankle_pitch",
+          "right_foot",
+          3449.16677
+        ],
+        [
+          "drive_left_ankle_pitch",
+          "right_foot",
+          111.60165
+        ],
+        [
+          "idler_left_ankle_pitch",
+          "hd_right_ankle_pitch",
+          109.05469
+        ],
+        [
+          "idler_left_ankle_pitch",
+          "right_foot",
+          43.91512
+        ],
+        [
+          "left_foot",
+          "right_foot",
+          567.83249
+        ],
+        [
+          "left_ankle_dbl_block",
+          "right_tibia",
+          229.32472
+        ],
+        [
+          "left_ankle_dbl_block",
+          "hd_right_ankle_roll",
+          1112.00691
+        ],
+        [
+          "left_ankle_dbl_block",
+          "drive_right_ankle_roll",
+          140.73117
+        ],
+        [
+          "left_ankle_dbl_block",
+          "idler_right_ankle_roll",
+          102.02028
+        ],
+        [
+          "left_ankle_dbl_block",
+          "hd_right_ankle_pitch",
+          737.99891
+        ],
+        [
+          "left_ankle_dbl_block",
+          "idler_right_ankle_pitch",
+          103.68826
+        ],
+        [
+          "left_ankle_dbl_block",
+          "right_foot",
+          460.01715
+        ],
+        [
+          "left_ankle_dbl_block",
+          "right_ankle_dbl_block",
+          367.44774
+        ],
+        [
+          "left_ankle_dbl_block",
+          "right_ankle_idle_cap",
+          1.96381
+        ],
+        [
+          "left_ankle_dbl_block",
+          "wire_right_ankle_roll",
+          29.40477
+        ],
+        [
+          "left_ankle_dbl_block",
+          "wire_right_ankle_pitch",
+          0.00148
+        ],
+        [
+          "left_ankle_spacer",
+          "right_foot",
+          33.00528
+        ],
+        [
+          "left_ankle_idle_horn",
+          "right_foot",
+          234.49792
+        ],
+        [
+          "left_ankle_idle_cap",
+          "right_foot",
+          65.306
+        ],
+        [
+          "wire_left_ankle_roll",
+          "idler_right_ankle_roll",
+          3.88439
+        ],
+        [
+          "wire_left_ankle_roll",
+          "right_ankle_spacer",
+          21.60136
+        ],
+        [
+          "wire_left_knee",
+          "right_tibia",
+          94.99647
+        ],
+        [
+          "wire_left_ankle_pitch",
+          "hd_right_ankle_pitch",
+          112.94553
+        ]
+      ]
+    },
+    "right_hip_pitch_lower": {
+      "end_rad": -1.2,
+      "samples": 120,
+      "blocked": 53,
+      "first": {
+        "clear_rad": -0.41875,
+        "blocked_rad": -0.41882812,
+        "overlaps_mm3": [
+          [
+            "right_femur",
+            "wire_right_hip_pitch",
+            0.0014
+          ]
+        ]
+      },
+      "end_overlaps_mm3": []
+    },
+    "right_hip_pitch_upper": {
+      "end_rad": 1.2,
+      "samples": 120,
+      "blocked": 82,
+      "first": {
+        "clear_rad": 0.38617187,
+        "blocked_rad": 0.38625,
+        "overlaps_mm3": [
+          [
+            "right_femur",
+            "wire_right_hip_pitch",
+            0.00124
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "right_femur",
+          "right_hip_dbl_block",
+          4.26928
+        ],
+        [
+          "right_femur",
+          "wire_right_hip_pitch",
+          3.27017
+        ]
+      ]
+    },
+    "right_knee_lower": {
+      "end_rad": -0.6,
+      "samples": 60,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "right_knee_upper": {
+      "end_rad": 1.9,
+      "samples": 190,
+      "blocked": 61,
+      "first": {
+        "clear_rad": 1.29804687,
+        "blocked_rad": 1.298125,
+        "overlaps_mm3": [
+          [
+            "right_hip_dbl_block",
+            "right_ankle_dbl_block",
+            0.00353
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "hd_right_hip_roll",
+          "hd_right_ankle_roll",
+          9033.33088
+        ],
+        [
+          "hd_right_hip_roll",
+          "drive_right_ankle_roll",
+          342.2612
+        ],
+        [
+          "hd_right_hip_roll",
+          "idler_right_ankle_roll",
+          0.14001
+        ],
+        [
+          "hd_right_hip_roll",
+          "right_foot",
+          327.70801
+        ],
+        [
+          "hd_right_hip_roll",
+          "right_ankle_dbl_block",
+          1123.17545
+        ],
+        [
+          "hd_right_hip_roll",
+          "wire_right_ankle_roll",
+          14.40767
+        ],
+        [
+          "drive_right_hip_roll",
+          "hd_right_ankle_roll",
+          409.54762
+        ],
+        [
+          "drive_right_hip_roll",
+          "drive_right_ankle_roll",
+          137.76841
+        ],
+        [
+          "drive_right_hip_roll",
+          "right_foot",
+          56.9207
+        ],
+        [
+          "idler_right_hip_roll",
+          "hd_right_ankle_roll",
+          0.9645
+        ],
+        [
+          "idler_right_hip_roll",
+          "right_ankle_dbl_block",
+          99.07461
+        ],
+        [
+          "right_hip",
+          "hd_right_ankle_roll",
+          385.53859
+        ],
+        [
+          "right_hip",
+          "drive_right_ankle_roll",
+          102.25789
+        ],
+        [
+          "right_hip",
+          "right_foot",
+          158.24497
+        ],
+        [
+          "right_hip_dbl_block",
+          "hd_right_ankle_roll",
+          1142.81619
+        ],
+        [
+          "right_hip_dbl_block",
+          "idler_right_ankle_roll",
+          62.28409
+        ],
+        [
+          "right_hip_dbl_block",
+          "right_ankle_dbl_block",
+          1282.62154
+        ],
+        [
+          "right_hip_dbl_block",
+          "wire_right_ankle_roll",
+          41.10478
+        ],
+        [
+          "wire_right_hip_roll",
+          "right_ankle_dbl_block",
+          30.17798
+        ]
+      ]
+    },
+    "right_ankle_pitch_lower": {
+      "end_rad": -1.1,
+      "samples": 110,
+      "blocked": 72,
+      "first": {
+        "clear_rad": -0.38617188,
+        "blocked_rad": -0.38625,
+        "overlaps_mm3": [
+          [
+            "right_tibia",
+            "wire_right_ankle_pitch",
+            0.00124
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "right_tibia",
+          "wire_right_ankle_pitch",
+          7.3391
+        ]
+      ]
+    },
+    "right_ankle_pitch_upper": {
+      "end_rad": 0.55,
+      "samples": 55,
+      "blocked": 14,
+      "first": {
+        "clear_rad": 0.41875,
+        "blocked_rad": 0.41882813,
+        "overlaps_mm3": [
+          [
+            "right_tibia",
+            "wire_right_ankle_pitch",
+            0.0014
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "right_tibia",
+          "wire_right_ankle_pitch",
+          8.68563
+        ]
+      ]
+    },
+    "right_ankle_roll_lower": {
+      "end_rad": -0.5,
+      "samples": 50,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "right_ankle_roll_upper": {
+      "end_rad": 0.5,
+      "samples": 50,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "left_shoulder_pitch_lower": {
+      "end_rad": -1,
+      "samples": 100,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "left_shoulder_pitch_upper": {
+      "end_rad": 1,
+      "samples": 100,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "left_shoulder_roll_upper": {
+      "end_rad": 1,
+      "samples": 100,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "left_elbow_lower": {
+      "end_rad": -1.4,
+      "samples": 140,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "left_elbow_upper": {
+      "end_rad": 1.4,
+      "samples": 140,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "left_hip_yaw_lower": {
+      "end_rad": -0.8,
+      "samples": 80,
+      "blocked": 27,
+      "first": {
+        "clear_rad": -0.536875,
+        "blocked_rad": -0.53695313,
+        "overlaps_mm3": [
+          [
+            "left_foot",
+            "right_foot",
+            0.00124
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "left_foot",
+          "right_foot",
+          334.12603
+        ]
+      ]
+    },
+    "left_hip_yaw_upper": {
+      "end_rad": 0.8,
+      "samples": 80,
+      "blocked": 39,
+      "first": {
+        "clear_rad": 0.4196875,
+        "blocked_rad": 0.41976563,
+        "overlaps_mm3": [
+          [
+            "left_femur",
+            "left_radius",
+            0.00101
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "left_femur",
+          "left_radius",
+          559.82826
+        ],
+        [
+          "hd_left_hip_pitch",
+          "left_radius",
+          0.00262
+        ],
+        [
+          "drive_left_hip_pitch",
+          "left_radius",
+          94.6205
+        ]
+      ]
+    },
+    "left_hip_roll_lower": {
+      "end_rad": -0.5,
+      "samples": 50,
+      "blocked": 23,
+      "first": {
+        "clear_rad": -0.2728125,
+        "blocked_rad": -0.27289063,
+        "overlaps_mm3": [
+          [
+            "left_foot",
+            "hd_right_ankle_pitch",
+            0.00193
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "left_tibia",
+          "hd_right_knee",
+          261.94674
+        ],
+        [
+          "left_tibia",
+          "idler_right_knee",
+          0.3186
+        ],
+        [
+          "left_tibia",
+          "right_femur",
+          39.10415
+        ],
+        [
+          "left_tibia",
+          "right_tibia",
+          91.86789
+        ],
+        [
+          "left_tibia",
+          "hd_right_ankle_pitch",
+          468.83229
+        ],
+        [
+          "left_tibia",
+          "right_ankle_dbl_block",
+          229.32472
+        ],
+        [
+          "left_tibia",
+          "wire_right_knee",
+          94.99647
+        ],
+        [
+          "hd_left_ankle_roll",
+          "right_tibia",
+          183.80865
+        ],
+        [
+          "hd_left_ankle_roll",
+          "hd_right_ankle_roll",
+          2725.07555
+        ],
+        [
+          "hd_left_ankle_roll",
+          "right_ankle_dbl_block",
+          1112.00691
+        ],
+        [
+          "drive_left_ankle_roll",
+          "right_ankle_dbl_block",
+          140.73117
+        ],
+        [
+          "idler_left_ankle_roll",
+          "right_tibia",
+          100.05834
+        ],
+        [
+          "idler_left_ankle_roll",
+          "right_ankle_dbl_block",
+          102.02028
+        ],
+        [
+          "idler_left_ankle_roll",
+          "wire_right_ankle_roll",
+          3.88439
+        ],
+        [
+          "hd_left_ankle_pitch",
+          "right_tibia",
+          1690.63689
+        ],
+        [
+          "hd_left_ankle_pitch",
+          "hd_right_ankle_pitch",
+          3371.90134
+        ],
+        [
+          "hd_left_ankle_pitch",
+          "idler_right_ankle_pitch",
+          109.05469
+        ],
+        [
+          "hd_left_ankle_pitch",
+          "right_ankle_dbl_block",
+          737.99891
+        ],
+        [
+          "hd_left_ankle_pitch",
+          "wire_right_ankle_pitch",
+          112.94553
+        ],
+        [
+          "idler_left_ankle_pitch",
+          "hd_right_ankle_pitch",
+          476.55105
+        ],
+        [
+          "idler_left_ankle_pitch",
+          "right_ankle_dbl_block",
+          103.68826
+        ],
+        [
+          "left_foot",
+          "right_tibia",
+          137.65737
+        ],
+        [
+          "left_foot",
+          "hd_right_ankle_roll",
+          3606.77231
+        ],
+        [
+          "left_foot",
+          "drive_right_ankle_roll",
+          426.76065
+        ],
+        [
+          "left_foot",
+          "idler_right_ankle_roll",
+          359.02994
+        ],
+        [
+          "left_foot",
+          "hd_right_ankle_pitch",
+          3449.16677
+        ],
+        [
+          "left_foot",
+          "drive_right_ankle_pitch",
+          111.60165
+        ],
+        [
+          "left_foot",
+          "idler_right_ankle_pitch",
+          43.91512
+        ],
+        [
+          "left_foot",
+          "right_foot",
+          567.82364
+        ],
+        [
+          "left_foot",
+          "right_ankle_dbl_block",
+          460.01822
+        ],
+        [
+          "left_foot",
+          "right_ankle_spacer",
+          33.00528
+        ],
+        [
+          "left_foot",
+          "right_ankle_idle_horn",
+          234.49792
+        ],
+        [
+          "left_foot",
+          "right_ankle_idle_cap",
+          65.306
+        ],
+        [
+          "left_ankle_dbl_block",
+          "hd_right_knee",
+          60.65504
+        ],
+        [
+          "left_ankle_dbl_block",
+          "right_tibia",
+          359.16005
+        ],
+        [
+          "left_ankle_dbl_block",
+          "right_ankle_dbl_block",
+          367.44774
+        ],
+        [
+          "left_ankle_spacer",
+          "right_tibia",
+          16.52628
+        ],
+        [
+          "left_ankle_spacer",
+          "wire_right_ankle_roll",
+          21.60136
+        ],
+        [
+          "left_ankle_idle_cap",
+          "right_ankle_dbl_block",
+          1.96381
+        ],
+        [
+          "wire_left_ankle_roll",
+          "right_ankle_dbl_block",
+          29.40477
+        ],
+        [
+          "wire_left_ankle_pitch",
+          "right_tibia",
+          0.33317
+        ],
+        [
+          "wire_left_ankle_pitch",
+          "right_ankle_dbl_block",
+          0.00148
+        ]
+      ]
+    },
+    "left_hip_roll_upper": {
+      "end_rad": 0.5,
+      "samples": 50,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "left_hip_pitch_lower": {
+      "end_rad": -1.2,
+      "samples": 120,
+      "blocked": 53,
+      "first": {
+        "clear_rad": -0.41875,
+        "blocked_rad": -0.41882812,
+        "overlaps_mm3": [
+          [
+            "left_femur",
+            "wire_left_hip_pitch",
+            0.0014
+          ]
+        ]
+      },
+      "end_overlaps_mm3": []
+    },
+    "left_hip_pitch_upper": {
+      "end_rad": 1.2,
+      "samples": 120,
+      "blocked": 82,
+      "first": {
+        "clear_rad": 0.38617187,
+        "blocked_rad": 0.38625,
+        "overlaps_mm3": [
+          [
+            "left_femur",
+            "wire_left_hip_pitch",
+            0.00124
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "left_femur",
+          "left_hip_dbl_block",
+          4.26928
+        ],
+        [
+          "left_femur",
+          "wire_left_hip_pitch",
+          3.27017
+        ]
+      ]
+    },
+    "left_knee_lower": {
+      "end_rad": -0.6,
+      "samples": 60,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "left_knee_upper": {
+      "end_rad": 1.9,
+      "samples": 190,
+      "blocked": 61,
+      "first": {
+        "clear_rad": 1.29804687,
+        "blocked_rad": 1.298125,
+        "overlaps_mm3": [
+          [
+            "left_hip_dbl_block",
+            "left_ankle_dbl_block",
+            0.00353
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "hd_left_hip_roll",
+          "hd_left_ankle_roll",
+          9033.33088
+        ],
+        [
+          "hd_left_hip_roll",
+          "drive_left_ankle_roll",
+          342.2612
+        ],
+        [
+          "hd_left_hip_roll",
+          "idler_left_ankle_roll",
+          0.14001
+        ],
+        [
+          "hd_left_hip_roll",
+          "left_foot",
+          327.70801
+        ],
+        [
+          "hd_left_hip_roll",
+          "left_ankle_dbl_block",
+          1123.17545
+        ],
+        [
+          "hd_left_hip_roll",
+          "wire_left_ankle_roll",
+          14.40767
+        ],
+        [
+          "drive_left_hip_roll",
+          "hd_left_ankle_roll",
+          409.54762
+        ],
+        [
+          "drive_left_hip_roll",
+          "drive_left_ankle_roll",
+          137.76841
+        ],
+        [
+          "drive_left_hip_roll",
+          "left_foot",
+          56.9207
+        ],
+        [
+          "idler_left_hip_roll",
+          "hd_left_ankle_roll",
+          0.9645
+        ],
+        [
+          "idler_left_hip_roll",
+          "left_ankle_dbl_block",
+          99.07461
+        ],
+        [
+          "left_hip",
+          "hd_left_ankle_roll",
+          385.53859
+        ],
+        [
+          "left_hip",
+          "drive_left_ankle_roll",
+          102.25789
+        ],
+        [
+          "left_hip",
+          "left_foot",
+          158.24497
+        ],
+        [
+          "left_hip_dbl_block",
+          "hd_left_ankle_roll",
+          1142.81619
+        ],
+        [
+          "left_hip_dbl_block",
+          "idler_left_ankle_roll",
+          62.28409
+        ],
+        [
+          "left_hip_dbl_block",
+          "left_ankle_dbl_block",
+          1282.62154
+        ],
+        [
+          "left_hip_dbl_block",
+          "wire_left_ankle_roll",
+          41.10478
+        ],
+        [
+          "wire_left_hip_roll",
+          "left_ankle_dbl_block",
+          30.17798
+        ]
+      ]
+    },
+    "left_ankle_pitch_lower": {
+      "end_rad": -1.1,
+      "samples": 110,
+      "blocked": 72,
+      "first": {
+        "clear_rad": -0.38617188,
+        "blocked_rad": -0.38625,
+        "overlaps_mm3": [
+          [
+            "left_tibia",
+            "wire_left_ankle_pitch",
+            0.00124
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "left_tibia",
+          "wire_left_ankle_pitch",
+          7.3391
+        ]
+      ]
+    },
+    "left_ankle_pitch_upper": {
+      "end_rad": 0.55,
+      "samples": 55,
+      "blocked": 14,
+      "first": {
+        "clear_rad": 0.41875,
+        "blocked_rad": 0.41882813,
+        "overlaps_mm3": [
+          [
+            "left_tibia",
+            "wire_left_ankle_pitch",
+            0.0014
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "left_tibia",
+          "wire_left_ankle_pitch",
+          8.68563
+        ]
+      ]
+    },
+    "left_ankle_roll_lower": {
+      "end_rad": -0.5,
+      "samples": 50,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "left_ankle_roll_upper": {
+      "end_rad": 0.5,
+      "samples": 50,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "head_lower": {
+      "end_rad": -1.3,
+      "samples": 130,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "head_upper": {
+      "end_rad": 1.3,
+      "samples": 130,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "mirror_left_shoulder_pitch_lower": {
+      "end_rad": -1,
+      "samples": 100,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "mirror_left_shoulder_pitch_upper": {
+      "end_rad": 1,
+      "samples": 100,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "mirror_left_shoulder_roll_upper": {
+      "end_rad": 1,
+      "samples": 100,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "mirror_left_elbow_lower": {
+      "end_rad": -1.4,
+      "samples": 140,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "mirror_left_elbow_upper": {
+      "end_rad": 1.4,
+      "samples": 140,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "mirror_left_hip_yaw_lower": {
+      "end_rad": -0.8,
+      "samples": 80,
+      "blocked": 56,
+      "first": {
+        "clear_rad": -0.24242188,
+        "blocked_rad": -0.2425,
+        "overlaps_mm3": [
+          [
+            "left_foot",
+            "right_foot",
+            0.00125
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "hd_left_knee",
+          "right_femur",
+          23.78854
+        ],
+        [
+          "left_femur",
+          "hd_right_knee",
+          23.78854
+        ],
+        [
+          "left_femur",
+          "right_femur",
+          1572.72727
+        ],
+        [
+          "left_tibia",
+          "right_tibia",
+          0.05128
+        ],
+        [
+          "left_foot",
+          "right_foot",
+          3212.29273
+        ],
+        [
+          "wire_left_knee",
+          "wire_right_knee",
+          0.6246
+        ]
+      ]
+    },
+    "mirror_left_hip_yaw_upper": {
+      "end_rad": 0.8,
+      "samples": 80,
+      "blocked": 39,
+      "first": {
+        "clear_rad": 0.4196875,
+        "blocked_rad": 0.41976563,
+        "overlaps_mm3": [
+          [
+            "left_femur",
+            "left_radius",
+            0.00101
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "left_femur",
+          "left_radius",
+          559.82826
+        ],
+        [
+          "hd_left_hip_pitch",
+          "left_radius",
+          0.00262
+        ],
+        [
+          "drive_left_hip_pitch",
+          "left_radius",
+          94.6205
+        ],
+        [
+          "right_femur",
+          "right_radius",
+          559.82806
+        ],
+        [
+          "hd_right_hip_pitch",
+          "right_radius",
+          0.00207
+        ],
+        [
+          "drive_right_hip_pitch",
+          "right_radius",
+          94.59074
+        ]
+      ]
+    },
+    "mirror_left_hip_roll_lower": {
+      "end_rad": -0.5,
+      "samples": 50,
+      "blocked": 41,
+      "first": {
+        "clear_rad": -0.093125,
+        "blocked_rad": -0.09320312,
+        "overlaps_mm3": [
+          [
+            "left_foot",
+            "right_foot",
+            0.08871
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "hd_left_knee",
+          "hd_right_knee",
+          10693.80255
+        ],
+        [
+          "hd_left_knee",
+          "drive_right_knee",
+          5.01906
+        ],
+        [
+          "hd_left_knee",
+          "idler_right_knee",
+          603.94493
+        ],
+        [
+          "hd_left_knee",
+          "right_femur",
+          550.71957
+        ],
+        [
+          "hd_left_knee",
+          "right_tibia",
+          416.40217
+        ],
+        [
+          "hd_left_knee",
+          "wire_right_knee",
+          112.94552
+        ],
+        [
+          "drive_left_knee",
+          "hd_right_knee",
+          5.01906
+        ],
+        [
+          "drive_left_knee",
+          "right_tibia",
+          52.2373
+        ],
+        [
+          "idler_left_knee",
+          "hd_right_knee",
+          603.94493
+        ],
+        [
+          "left_femur",
+          "hd_right_knee",
+          550.71957
+        ],
+        [
+          "left_femur",
+          "right_femur",
+          1958.11088
+        ],
+        [
+          "left_femur",
+          "right_tibia",
+          50.59751
+        ],
+        [
+          "left_tibia",
+          "hd_right_knee",
+          416.40217
+        ],
+        [
+          "left_tibia",
+          "drive_right_knee",
+          52.2373
+        ],
+        [
+          "left_tibia",
+          "right_femur",
+          50.59751
+        ],
+        [
+          "left_tibia",
+          "right_tibia",
+          979.31076
+        ],
+        [
+          "left_tibia",
+          "hd_right_ankle_roll",
+          30.63161
+        ],
+        [
+          "left_tibia",
+          "hd_right_ankle_pitch",
+          383.94169
+        ],
+        [
+          "left_tibia",
+          "right_ankle_dbl_block",
+          514.47567
+        ],
+        [
+          "hd_left_ankle_roll",
+          "right_tibia",
+          30.63161
+        ],
+        [
+          "hd_left_ankle_pitch",
+          "right_tibia",
+          383.94169
+        ],
+        [
+          "left_ankle_dbl_block",
+          "right_tibia",
+          514.47567
+        ],
+        [
+          "left_ankle_dbl_block",
+          "right_ankle_dbl_block",
+          318.16094
+        ],
+        [
+          "wire_left_knee",
+          "hd_right_knee",
+          112.94552
+        ]
+      ]
+    },
+    "mirror_left_hip_roll_upper": {
+      "end_rad": 0.5,
+      "samples": 50,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "mirror_left_hip_pitch_lower": {
+      "end_rad": -1.2,
+      "samples": 120,
+      "blocked": 53,
+      "first": {
+        "clear_rad": -0.41875,
+        "blocked_rad": -0.41882812,
+        "overlaps_mm3": [
+          [
+            "left_femur",
+            "wire_left_hip_pitch",
+            0.0014
+          ],
+          [
+            "right_femur",
+            "wire_right_hip_pitch",
+            0.0014
+          ]
+        ]
+      },
+      "end_overlaps_mm3": []
+    },
+    "mirror_left_hip_pitch_upper": {
+      "end_rad": 1.2,
+      "samples": 120,
+      "blocked": 82,
+      "first": {
+        "clear_rad": 0.38617187,
+        "blocked_rad": 0.38625,
+        "overlaps_mm3": [
+          [
+            "left_femur",
+            "wire_left_hip_pitch",
+            0.00124
+          ],
+          [
+            "right_femur",
+            "wire_right_hip_pitch",
+            0.00124
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "left_femur",
+          "left_hip_dbl_block",
+          4.26928
+        ],
+        [
+          "left_femur",
+          "wire_left_hip_pitch",
+          3.27017
+        ],
+        [
+          "right_femur",
+          "right_hip_dbl_block",
+          4.26928
+        ],
+        [
+          "right_femur",
+          "wire_right_hip_pitch",
+          3.27017
+        ]
+      ]
+    },
+    "mirror_left_knee_lower": {
+      "end_rad": -0.6,
+      "samples": 60,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "mirror_left_knee_upper": {
+      "end_rad": 1.9,
+      "samples": 190,
+      "blocked": 61,
+      "first": {
+        "clear_rad": 1.29804687,
+        "blocked_rad": 1.298125,
+        "overlaps_mm3": [
+          [
+            "left_hip_dbl_block",
+            "left_ankle_dbl_block",
+            0.00353
+          ],
+          [
+            "right_hip_dbl_block",
+            "right_ankle_dbl_block",
+            0.00353
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "hd_left_hip_roll",
+          "hd_left_ankle_roll",
+          9033.33088
+        ],
+        [
+          "hd_left_hip_roll",
+          "drive_left_ankle_roll",
+          342.2612
+        ],
+        [
+          "hd_left_hip_roll",
+          "idler_left_ankle_roll",
+          0.14001
+        ],
+        [
+          "hd_left_hip_roll",
+          "left_foot",
+          327.70801
+        ],
+        [
+          "hd_left_hip_roll",
+          "left_ankle_dbl_block",
+          1123.17545
+        ],
+        [
+          "hd_left_hip_roll",
+          "wire_left_ankle_roll",
+          14.40767
+        ],
+        [
+          "drive_left_hip_roll",
+          "hd_left_ankle_roll",
+          409.54762
+        ],
+        [
+          "drive_left_hip_roll",
+          "drive_left_ankle_roll",
+          137.76841
+        ],
+        [
+          "drive_left_hip_roll",
+          "left_foot",
+          56.9207
+        ],
+        [
+          "idler_left_hip_roll",
+          "hd_left_ankle_roll",
+          0.9645
+        ],
+        [
+          "idler_left_hip_roll",
+          "left_ankle_dbl_block",
+          99.07461
+        ],
+        [
+          "left_hip",
+          "hd_left_ankle_roll",
+          385.53859
+        ],
+        [
+          "left_hip",
+          "drive_left_ankle_roll",
+          102.25789
+        ],
+        [
+          "left_hip",
+          "left_foot",
+          158.24497
+        ],
+        [
+          "left_hip_dbl_block",
+          "hd_left_ankle_roll",
+          1142.81619
+        ],
+        [
+          "left_hip_dbl_block",
+          "idler_left_ankle_roll",
+          62.28409
+        ],
+        [
+          "left_hip_dbl_block",
+          "left_ankle_dbl_block",
+          1282.62154
+        ],
+        [
+          "left_hip_dbl_block",
+          "wire_left_ankle_roll",
+          41.10478
+        ],
+        [
+          "wire_left_hip_roll",
+          "left_ankle_dbl_block",
+          30.17798
+        ],
+        [
+          "hd_right_hip_roll",
+          "hd_right_ankle_roll",
+          9033.33088
+        ],
+        [
+          "hd_right_hip_roll",
+          "drive_right_ankle_roll",
+          342.2612
+        ],
+        [
+          "hd_right_hip_roll",
+          "idler_right_ankle_roll",
+          0.14001
+        ],
+        [
+          "hd_right_hip_roll",
+          "right_foot",
+          327.70801
+        ],
+        [
+          "hd_right_hip_roll",
+          "right_ankle_dbl_block",
+          1123.17545
+        ],
+        [
+          "hd_right_hip_roll",
+          "wire_right_ankle_roll",
+          14.40767
+        ],
+        [
+          "drive_right_hip_roll",
+          "hd_right_ankle_roll",
+          409.54762
+        ],
+        [
+          "drive_right_hip_roll",
+          "drive_right_ankle_roll",
+          137.76841
+        ],
+        [
+          "drive_right_hip_roll",
+          "right_foot",
+          56.9207
+        ],
+        [
+          "idler_right_hip_roll",
+          "hd_right_ankle_roll",
+          0.9645
+        ],
+        [
+          "idler_right_hip_roll",
+          "right_ankle_dbl_block",
+          99.07461
+        ],
+        [
+          "right_hip",
+          "hd_right_ankle_roll",
+          385.53859
+        ],
+        [
+          "right_hip",
+          "drive_right_ankle_roll",
+          102.25789
+        ],
+        [
+          "right_hip",
+          "right_foot",
+          158.24497
+        ],
+        [
+          "right_hip_dbl_block",
+          "hd_right_ankle_roll",
+          1142.81619
+        ],
+        [
+          "right_hip_dbl_block",
+          "idler_right_ankle_roll",
+          62.28409
+        ],
+        [
+          "right_hip_dbl_block",
+          "right_ankle_dbl_block",
+          1282.62154
+        ],
+        [
+          "right_hip_dbl_block",
+          "wire_right_ankle_roll",
+          41.10478
+        ],
+        [
+          "wire_right_hip_roll",
+          "right_ankle_dbl_block",
+          30.17798
+        ]
+      ]
+    },
+    "mirror_left_ankle_pitch_lower": {
+      "end_rad": -1.1,
+      "samples": 110,
+      "blocked": 72,
+      "first": {
+        "clear_rad": -0.38617188,
+        "blocked_rad": -0.38625,
+        "overlaps_mm3": [
+          [
+            "left_tibia",
+            "wire_left_ankle_pitch",
+            0.00124
+          ],
+          [
+            "right_tibia",
+            "wire_right_ankle_pitch",
+            0.00124
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "left_tibia",
+          "wire_left_ankle_pitch",
+          7.3391
+        ],
+        [
+          "right_tibia",
+          "wire_right_ankle_pitch",
+          7.3391
+        ]
+      ]
+    },
+    "mirror_left_ankle_pitch_upper": {
+      "end_rad": 0.55,
+      "samples": 55,
+      "blocked": 14,
+      "first": {
+        "clear_rad": 0.41875,
+        "blocked_rad": 0.41882813,
+        "overlaps_mm3": [
+          [
+            "left_tibia",
+            "wire_left_ankle_pitch",
+            0.0014
+          ],
+          [
+            "right_tibia",
+            "wire_right_ankle_pitch",
+            0.0014
+          ]
+        ]
+      },
+      "end_overlaps_mm3": [
+        [
+          "left_tibia",
+          "wire_left_ankle_pitch",
+          8.68563
+        ],
+        [
+          "right_tibia",
+          "wire_right_ankle_pitch",
+          8.68563
+        ]
+      ]
+    },
+    "mirror_left_ankle_roll_lower": {
+      "end_rad": -0.5,
+      "samples": 50,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    },
+    "mirror_left_ankle_roll_upper": {
+      "end_rad": 0.5,
+      "samples": 50,
+      "blocked": 0,
+      "end_overlaps_mm3": []
+    }
+  },
+  "checks": {
+    "endpoints": {
+      "count": 36,
+      "conflicts": []
+    },
+    "mirrored_endpoints": {
+      "count": 17,
+      "conflicts": []
+    },
+    "nominal": {
+      "count": 40,
+      "conflicts": []
+    },
+    "pairs": {
+      "count": 613,
+      "conflicts": []
+    },
+    "mirrored_pairs": {
+      "count": 128,
+      "conflicts": []
+    }
+  }
+}

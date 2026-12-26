@@ -75,7 +75,9 @@ def _build(directory, checkpoint, seed):
     )
     model = h.make_model(graph, opset_imports=[h.make_opsetid("", 17)], ir_version=9)
     onnx.save(model, output / "policy.onnx")
-    manifest = write_manifest(output, kind=kind)
+    manifest = write_manifest(
+        output, kind=kind, scale=spec["scale"], clip=spec["clip"], reference=spec["reference"]
+    )
     policy = OnnxPolicy(output)
     samples = np.vstack((np.zeros(63), np.eye(63), -np.eye(63), rng.normal(size=(128, 63)))).astype(
         np.float32

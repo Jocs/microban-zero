@@ -13,6 +13,7 @@ __pycache__/
 *.onnx
 *.npz
 *.stl
+!models/cad/meshes/*.stl
 *.stp
 *.step
 *.3mf

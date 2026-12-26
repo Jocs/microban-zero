@@ -6,7 +6,7 @@ import pytest
 from onnx import TensorProto as T
 from onnx import helper as h
 
-from mb.policy import OnnxPolicy, digest, write_manifest
+from mb.policy import OnnxPolicy, digest, physics_identity, write_manifest
 
 
 def network(tmp_path, n=63):
@@ -40,12 +40,15 @@ def test_reject_phase_model(tmp_path):
         OnnxPolicy(tmp_path)
 
 
-@pytest.mark.parametrize("field", ["joint_order", "scale", "layout", "asset_sha256", "xml_sha256"])
+@pytest.mark.parametrize(
+    "field",
+    ["joint_order", "scale", "layout", "asset_sha256", "cad_sha256", "joint_sha256", "xml_sha256"],
+)
 def test_reject_inconsistent_package(tmp_path, field):
     config = network(tmp_path)
     if field == "scale":
         config[field] = 1.0
-    elif field in ("asset_sha256", "xml_sha256"):
+    elif field.endswith("_sha256"):
         config[field] = "other"
     else:
         config[field].reverse()
@@ -55,6 +58,17 @@ def test_reject_inconsistent_package(tmp_path, field):
     (tmp_path / "manifest.json").write_text(json.dumps(config))
     with pytest.raises(ValueError):
         OnnxPolicy(tmp_path)
+
+
+def test_reject_stale_cad_and_refuse_to_relabel(tmp_path, monkeypatch):
+    stale = physics_identity() | {"cad_sha256": "other"}
+    with monkeypatch.context() as patch:
+        patch.setattr("mb.policy.physics_identity", lambda: stale)
+        network(tmp_path)
+    with pytest.raises(ValueError, match="Physics scene"):
+        OnnxPolicy(tmp_path)
+    with pytest.raises(ValueError, match="relabel"):
+        write_manifest(tmp_path)
 
 
 def test_shadow_requires_verified_export():

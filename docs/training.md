@@ -1,6 +1,6 @@
 # M2 · 策略开发和回放
 
-在仓库根目录先执行 `make setup`。以下命令默认不访问设备。原机、HD1910 估算模型、执行器试验分别留存证据。任何当前输出均不得给实机使能或进入实机发布包。
+在仓库根目录先执行 `make setup`。以下命令默认不访问设备。原机、改型 CAD 动力学估算、执行器试验分别留存证据。任何当前输出均不得给实机使能或进入实机发布包。
 
 ## 原机对照和可选输入
 
@@ -21,11 +21,20 @@ make export
 make sim-accept ARGS=--short
 ```
 
-- `train-smoke` 检查独立任务 `Microban-Zero-HD1910-Velocity` 的模型、传动对应、3 次重置、36 帧观测与奖励。使用同一份 19 轴关节表，63 维 FP32 观测输入，18 维动作输出，头独立保持。MuJoCo 中按名称查询地址。
+- `train-smoke` 检查独立任务 `Microban-Zero-HD1910-Velocity` 的模型、传动对应、3 次重置、36 帧观测与奖励。核对 19 个编译后的关节及执行器限位与控制器一致，63 维 FP32 观测输入，18 维动作输出，头独立保持。MuJoCo 中按名称查询地址。
 - `export` 未给检查点时只生成 `MOCK` 网络。导出先在临时目录比较输出，全部通过后一次性写入新目录。验证失败时不会留下可加载的候选包。每个策略包包含 `manifest.json`、`policy.onnx`、`verification.json` 和 `vectors.npz`。核对关节、场景、参数与网络哈希，固定 batch 为 1。NumPy 和 ORT 对照 255 个输入，包括零向量和每个分量的正负脉冲。给定本项目 PPO 检查点时再比较训练器保存的同批观测与动作，FP32 最大绝对误差必须小于 1e-4。
-- `sim-accept` 默认读取 `runs/training/last-export.txt` 记录的最新导出路径。未导出过时在本次目录生成 MOCK。可用 `ARGS="--policy 路径"` 指定完整包。`--short` 是 30 组、每组 96 帧的控制路径检查，只报告是否跑完，永远不能据此通过动作指标。
+- `sim-accept` 默认读取 `runs/training/last-export.txt` 记录的最新导出路径。未导出过时在本次目录生成 MOCK。可用 `ARGS="--policy 路径"` 指定完整包。`--short` 运行 30 组、每组 96 帧，检查是否跑完以及是否有故障、倾倒、碰撞或越限，不能据此通过动作指标。
 
-每次运行生成独立的 `runs/training/<命令>-<UTC时间>/summary.json`。配置保留 Python、MuJoCo、NumPy 版本、种子、原始路径、资产清单指纹、可移植场景哈希和动作映射。原机或 MOZI 策略即使输入输出维度一致，也不能直接导入。
+上述命令每次运行生成独立的 `runs/training/<命令>-<UTC时间>/summary.json`。查看 `model` 下的原机路径、改型资产路径、质量、执行器参数和 `joint_limits_rad`。原生 PPO、MjLab、导出与回放共用以下模型标识。
+
+| 字段 | 核验内容 |
+|---|---|
+| `asset_sha256` | 锁定的上游关节树和原机资产清单 |
+| `cad_sha256` | [改型零件与惯量清单](../models/cad/parts.json)，包含每件网格的哈希 |
+| `joint_sha256` | 关节表与 [CAD 扫描结果](../models/cad/sweep.json)，模型采用扫描收窄后的仿真限位 |
+| `xml_sha256` | 可移植的自由基座 MuJoCo 场景 |
+
+改动几何、质量预算、限位或场景后重新训练并导出。旧模型的 `actor.npz`、`mb.policy.v1` 策略包及其他机器人策略会被拒绝。不要修改旧清单或重贴模型标签。若 `last-export.txt` 仍指向旧包，运行 `make export` 生成当前模型的 MOCK 测试包。
 
 ## 小规模 PPO 和导出
 
@@ -46,7 +55,7 @@ make export ARGS="--checkpoint $RUN/actor.npz --seed 7"
 make sim-accept ARGS="--workers 2"
 ```
 
-本机用 PyTorch 2.9.1 CPU 实做了 2 环境 × 24 步 × 2 轮更新。取最后一轮 48 个输入和 255 个固定输入核对，训练器与 ONNX 最大绝对动作误差约 2.24e-8。96 个样本只用于检查优化、保存和导出，未覆盖训练课程中的行走阶段。该网络不能走路。
+上述 CPU 试跑共 2 环境 × 24 步 × 2 轮，取最后一轮 48 个输入和 255 个固定输入核对。96 个样本只用于检查优化、保存和导出，未覆盖训练课程中的行走阶段。
 
 `make train` 默认要求独立的 Linux NVIDIA 训练环境和可用 CUDA 版 PyTorch。可先用 `UV_PROJECT_ENVIRONMENT=local/training/cuda uv sync --frozen` 创建独立环境，再按驱动安装 PyTorch，指定 `make train PYTHON=local/training/cuda/bin/python ARGS="--iterations 100 --envs 4"`。原生任务中仅神经网络使用 CUDA，物理仍在 CPU。训练器逐步从站立切换到起停、0.03–0.10 m/s 前进和原地双向转弯，具体阶段按迭代百分比安排。奖励考虑速度跟踪、直立、静止双足接触，扣除滑动、碰撞、动作跳变、限位、饱和与跌倒。先核验任务、奖励曲线与吞吐，再决定是否扩大训练。
 
@@ -60,13 +69,11 @@ make sim-accept ARGS="--workers 2"
 PYTHONPATH=src .venv/bin/python -m training zero-speed --policy "$(cat runs/training/last-export.txt)" --seed 7
 ```
 
-完整矩阵各段依次为站立 30 秒、起步、前进、停车、左转、暂停、右转和收尾。检查站立漂移 <5 cm、前进 1±0.15 m、停步 2 秒内速度稳定至 0.02 m/s 且偏航速度不高于 0.08 rad/s、左右各 45±10°。倾倒、碰撞、越限、控制器故障、缺段或动作不达标均失败。失败保留 `cases.jsonl`，退出码 1。零动作也能满足低速条件，必须同时看前进与转向结果。
+完整矩阵各段依次为站立 30 秒、起步、前进、停车、左转、暂停、右转和收尾。检查站立漂移 <5 cm、前进 1±0.15 m、停步 2 秒内速度稳定至 0.02 m/s 且偏航速度不高于 0.08 rad/s、左右各 45±10°。倾倒、碰撞、越限、控制器故障、缺段或动作不达标均失败。失败保留 `cases.jsonl`，退出码 1。若发生 `feedback_limit`，查看 `limit_feedback` 中的轴名、反馈角、仿真限位和容差。即使目标已经限幅，关节仍可能因惯性或读数偏差越界。零动作也能满足低速条件，必须同时看前进与转向结果。
 
-该任务与独立回放都使用原版几何加 57 g 和估算位置伺服的 proxy。质量、地面摩擦、命令延迟、供电、回差、零偏和陀螺噪声的扰动是敏感性试验。电压只按比例调整增益与扭矩上限。更换为实测分布和辨识模型时应替换估算传动，扣除模型已包含的延迟及摩擦。
+原生训练与独立回放使用同一套[改型 CAD 动力学模型](dynamics.md)，读取同一躯干坐标系下的模拟 C1 陀螺仪。质量与惯量在每次重置时从 CAD 名义值同步缩放，位置伺服参数仍为估算。质量、地面摩擦、命令延迟、供电、回差、零偏和陀螺噪声的扰动是敏感性试验。电压只按比例调整增益与扭矩上限。更换为实测分布和辨识模型时应替换估算传动，扣除模型已包含的延迟及摩擦。
 
-本次 30 例全部运行完毕，合计 73,050 个控制周期。该小样本 PPO 的起步加前进净位移在 −0.127 至 0.001 mm 之间，左右转角绝对值均小于 0.04°。全部未达动作目标，0/30 通过。单独 30 秒零速策略测试采用无额外延迟和回差的名义条件，净水平漂移 0.124 mm，偏航约 −0.125°。零速结果不能证明步行能力。
-
-首次矩阵运行期间新增了 ONNX 内嵌元数据对场景的绑定，导致新旧文件哈希不同。两次导出基于相同检查点，计算图 SHA-256 均为 `6caa26f382684079ab0f0bd9130d6d0a27093865245fe5fb3541bb43b58e0b44`。另将 1,500 个零速观测送入新旧模型逐帧复算，输出完全一致。复现请以当前导出为准。
+结果见[验收记录](progress.md)。原版几何代理模型的历史回放数据不适用于本次改型。
 
 ## 轴端负载对照
 
@@ -105,23 +112,19 @@ local/training/mjlab-venv/bin/python -m training.mjlab_task --gpu-ids None \
   --env.scene.num-envs 2 --agent.seed 7 --agent.max-iterations 1
 ```
 
-本机对照中两个任务均得到 63 维观测、18 维动作，关节次序和上一帧动作回读一致，控制周期均为 20 ms。原版 XL330 BAM M6 物理步长 5 ms，接触峰值 20，约束峰值 99。原版的执行器通配符还匹配 4 个 site，MjLab 会提示，实际 BAM 绑定 19 个关节。派生任务列出 19 个关节名，物理步长 2 ms，接触峰值 90，约束峰值 289。两组逐步核对均无溢出。该对照只验证环境与接口。
-
-本机另跑了上述 1 轮 CPU PPO。Tyro 提示列表与声明类型不匹配，已核对保存的配置为 seed 7、2 环境、每环境 24 步、1 轮。日志共 48 步，均值奖励 0.29，`Episode_Termination/fell_over` 为 0.1250，未见 Warp 溢出。将下方时间替换为本次日志目录名即可导出。
+原版 XL330 BAM M6 使用 5 ms 物理步，派生任务使用 2 ms。两者均以 20 ms 周期检查 63 维观测、18 维动作和动作历史。派生任务另测试正负饱和输入，将每个周期的处理结果和原生控制器逐项比对。命令完成后，将下方时间替换为本次日志目录名即可导出。
 
 ```sh
-R=runs/training/mjlab/logs/rsl_rl/microban_zero_hd1910_proxy/实际时间
+R=runs/training/mjlab/logs/rsl_rl/microban_zero_hd1910_cad/实际时间
 make export ARGS="--out runs/training/mjlab --checkpoint $R/model_0.npz --seed 7"
 ```
 
-导出检查了 255 个固定输入和 175 个训练器输入（127 个零或单分量脉冲，48 个来自本次采样），PyTorch 对 ORT 最大绝对动作误差 2.98e-7。用独立的原生 MuJoCo 做短回放时，指定这次导出的目录，避免读到其他策略。
+导出检查 255 个固定输入和 175 个训练器输入（127 个零或单分量脉冲，48 个来自本次采样）。用独立的原生 MuJoCo 做短回放时，指定这次导出的目录，避免读到其他策略。
 
 ```sh
 P=$(cat runs/training/mjlab/last-export.txt)
 make sim-accept ARGS="--short --policy $P --workers 2 --out runs/training/mjlab"
 ```
-
-该单轮 MjLab 策略有 7 组倾倒，23 组完成短流程，命令按预期返回非零。完整动作矩阵使用的是另一份原生 CPU PPO 检查点。两份策略均不可用于实机。
 
 具备 Linux CUDA 环境后先做一轮 4 环境短跑，复查任务 ID、动作次序与数值，再扩大规模。
 
@@ -129,4 +132,4 @@ make sim-accept ARGS="--short --policy $P --workers 2 --out runs/training/mjlab"
 local/training/mjlab-venv/bin/python -m training.mjlab_task --env.scene.num-envs 4 --agent.max-iterations 1
 ```
 
-MjLab 负责地面，适配器复用本机 proxy，保留上游所需的 `trunk` 和 `left_foot`、`right_foot` 名称。按关节树顺序排除头部并逐项比对。动作和观测顺序、网络、参考位、2 ms 物理步和 10 倍抽样与原生训练器对齐。MjLab 使用独立的奖励、指令采样和观测噪声，采用 XML 位置伺服，训练时额外指令延迟 0–10 个物理步。其训练动作限幅不包含板端速率保护，必须用独立控制器重放。使用本地 TensorBoard，日志放在 `runs/training/mjlab/`。保存检查点时额外输出相邻的数值型 `model_*.npz`，交给 `make export ARGS="--checkpoint 路径"`，不要直接使用上游自动生成的 ONNX。
+MjLab 负责地面，适配器从同一改型场景读取机器人的 MJCF、初始位置和限位，保留上游所需的 `trunk` 和 `left_foot`、`right_foot` 名称。按关节树顺序排除头部并逐项比对。动作和观测顺序、网络、参考位、2 ms 物理步和 10 倍抽样与原生训练器对齐。MjLab 使用独立的奖励、指令采样和观测噪声，采用 XML 位置伺服，训练时额外指令延迟 0–10 个物理步。动作缩放后按各轴角域裁剪，并在每个控制周期执行与原生训练器一致的目标变化速率限制。仍需用独立控制器检验反馈、故障保护与动作结果。使用本地 TensorBoard，日志放在 `runs/training/mjlab/`。恢复训练前核对检查点内的模型标识，缺失或不一致时拒绝载入。保存检查点时额外输出相邻的数值型 `model_*.npz`，交给 `make export ARGS="--checkpoint 路径"`，不要直接使用上游自动生成的 ONNX。

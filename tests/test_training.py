@@ -5,13 +5,15 @@ import json
 import numpy as np
 import pytest
 
-from mb.policy import OnnxPolicy
+from mb import assets
+from mb.joints import JOINTS, WALK
+from mb.policy import OnnxPolicy, physics_identity, targets
 from mb.sim import load_model
 from training.accept import SHORT, TRIALS, evaluate
 from training.export import export
 from training.identify import compare, synthetic
 from training.ppo import curriculum
-from training.task import TASK, TASKS, Domain, identity, validate
+from training.task import TASK, TASKS, Domain, Velocity, identity, validate
 from training.upstream import parameters
 
 
@@ -21,7 +23,30 @@ def test_onnx_round_trip(tmp_path):
     assert result["torch_max_error"] is None
     vectors = np.load(tmp_path / "vectors.npz")
     np.testing.assert_allclose(vectors["expected"], vectors["onnx"], atol=1e-5)
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    for field, value in physics_identity().items():
+        assert manifest[field] == result["identity"][field] == value
+    assert manifest["cad_sha256"] == assets.CAD_HASH
     assert OnnxPolicy(tmp_path)(np.zeros(63)).shape == (18,)
+
+
+@pytest.mark.parametrize("field", ("cad_sha256", "joint_sha256"))
+def test_reject_stale_cad_checkpoint(tmp_path, field):
+    checkpoint = tmp_path / "proxy.npz"
+    np.savez(checkpoint, identity=json.dumps(identity() | {field: "stale"}))
+    with pytest.raises(ValueError, match="Checkpoint"):
+        export(tmp_path / "out", checkpoint)
+
+
+@pytest.mark.parametrize("field", ("joint", "actuator"))
+def test_reject_wrong_compiled_range(field):
+    model = load_model()
+    if field == "joint":
+        model.joint("right_knee").range[1] += 0.01
+    else:
+        model.actuator("right_knee").ctrlrange[1] += 0.01
+    with pytest.raises(ValueError, match="limits for right_knee"):
+        validate(model)
 
 
 def test_foreign_checkpoint_rejected(tmp_path):
@@ -39,6 +64,8 @@ def test_domain_reset_and_delay():
     domain = Domain(delay=2, backlash=0.01, mass_scale=1.03)
     env.reset(3, domain)
     mass = env.model.body_mass.sum()
+    assert mass == pytest.approx(env.nominal[0].sum() * domain.mass_scale)
+    np.testing.assert_allclose(env.model.body_inertia, env.nominal[1] * domain.mass_scale)
     cmd = np.array([0.05, 0, 0])
     for _ in range(2):
         r, _ = env.step(np.ones(18), cmd)
@@ -53,6 +80,8 @@ def test_domain_reset_and_delay():
     data = env.observe(cmd)
     np.testing.assert_allclose(data[3:6], [0, 0, -1])
     np.testing.assert_allclose(data[-3:], cmd)
+    env.data.sensor("imu_ang_vel").data[:] = [0.1, -0.2, 0.3]
+    np.testing.assert_allclose(env.observe(cmd)[:3], [0.1, -0.2, 0.3])
 
 
 def test_matrix_and_no_shortcut(tmp_path):
@@ -66,6 +95,19 @@ def test_matrix_and_no_shortcut(tmp_path):
     assert not case["passed"] and not case["fault"]
     assert case["frames"] == 96
     assert {"stand", "start", "walk", "stop", "left", "right"} <= case["segments"].keys()
+
+
+def test_replay_reports_out_of_range_joint():
+    from mb.control import MockPolicy
+
+    # A deliberately invalid encoder offset must trip the controller even before arming.
+    case = evaluate(Velocity(load_model()), MockPolicy(), Domain(bias=2.0), 3, SHORT)
+    assert case["fault"] == "feedback_limit" and not case["passed"] and case["frames"] == 0
+    assert not case["checks"]["no_limit"]
+    assert case["limit_feedback"]
+    for row in case["limit_feedback"]:
+        lo, hi = row["bounds_rad"]
+        assert not lo - row["tolerance_rad"] <= row["measured_rad"] <= hi + row["tolerance_rad"]
 
 
 def test_invalid_trace_and_modified_parameters(tmp_path, monkeypatch):
@@ -97,6 +139,18 @@ def test_mjlab_adapter_spec():
     result = check_spec()
     assert list(result["order"]) == result["identity"]["action_order"]
     assert result["mass_kg"] == pytest.approx(load_model().body_mass.sum())
+
+
+def test_mjlab_clipping_matches_controller():
+    from training.mjlab_task import action_bounds
+
+    clip = action_bounds()
+    assert tuple(clip) == WALK
+    for sign, index in ((-1, 0), (1, 1)):
+        target = np.zeros(19)
+        for _ in range(6):
+            target = targets(Velocity, np.full(18, 2 * sign), target)
+        np.testing.assert_allclose(target[:18], [clip[j.name][index] for j in JOINTS[:-1]])
 
 
 def test_pendulum_damping_and_saturation():
