@@ -27,7 +27,7 @@
 | [健康总览](https://kissqy.github.io/Microduck-kissqy/build/start.html#overview)和 `static/inspection.js` 展示频率、反馈数量、电压、温度、逐设备通信、缺包及迟到 | **保留**联动排错。增加首个失效帧、样本年龄、抑制目标与故障锁定。未测指标留空，避免把旧反馈当实时值 |
 | `static/system-log.js`、`diagnostic-export.js`、`app.js` 区分系统日志、精简诊断与可播放快照，完整回看约 120 秒、10 Hz | **保留**故障摘要与历史回看。复算使用本机逐控制帧日志，避免快照跳过相邻的第 400、401 帧 |
 | [实体及网页手柄](https://kissqy.github.io/Microduck-kissqy/build/start.html#control)提供 HOME、保持、行走、转向、卸力，显示当前控制方 | **改造**为键盘和按住生效的按钮，保留单一控制方及明确回执。实体手柄、触屏摇杆、关节 CSV 快照列为后续候选 |
-| [维护及升级](https://kissqy.github.io/Microduck-kissqy/build/start.html#firmware)和[独立训练台](https://kissqy.github.io/Microduck-kissqy/build/advanced.html)覆盖版本、固件、任务、训练曲线和导出 | **只读**版本、兼容性和验收结果。配网、刷机、调参、安装模型、训练调度留在原有工具或后续项目 |
+| [维护及升级](https://kissqy.github.io/Microduck-kissqy/build/start.html#firmware)和[独立训练台](https://kissqy.github.io/Microduck-kissqy/build/advanced.html)覆盖版本、固件、任务、训练曲线和导出 | **MVP 只读**版本、兼容性和验收结果。后续按[部署与升级方案](deployment.md)接入控制固件升级、模型切换和回滚。系统刷写、调参和训练调度仍在中控台外完成 |
 | [手机、画面和语音](https://kissqy.github.io/Microduck-kissqy/build/start.html#mobile)、ToF、灯光、自主探索及 [V402 动作编排](https://github.com/kissqy/Microduck-kissqy/releases/tag/console-studio-v402) | **不纳入 MVP**。本机没有对应硬件或已验收的动作库。多机管理、云端遥控也不在首版范围 |
 
 核对用 `kissqyduck-Console-Studio-V402.zip` 的 SHA-256 为 `6b647666d88219e85896db43914d54248eeec4a7b2ed2baa5ad177a9719652ac`，与发布附件摘要一致。遵循上游[分项许可](https://github.com/kissqy/Microduck-kissqy/blob/main/LICENSE)，仅借鉴操作流程，不引入其代码、界面素材、固件、权重或配置。
