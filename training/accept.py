@@ -34,7 +34,7 @@ def limit_violations(rows):
     ]
 
 
-def evaluate(env, policy, domain, seed, plan=PLAN):
+def evaluate(env, policy, domain, seed, plan=PLAN, *, trace=None):
     env.reset(seed, domain)
     env.reference, env.clip, env.scale = policy.reference, policy.clip, policy.scale
     stats = {"fall": 0, "collision": 0, "limit": 0, "saturation": 0, "slip_m": 0.0}
@@ -43,6 +43,8 @@ def evaluate(env, policy, domain, seed, plan=PLAN):
     controller = Controller(policy, simulation=True)
     fault = None
     limit_feedback = []
+    if trace is not None:
+        trace.begin(env, seed, domain, plan)
     for phase, length, vx, wz in plan:
         command = np.array([vx, 0, wz])
         origin = env.data.qpos[:2].copy()
@@ -65,6 +67,8 @@ def evaluate(env, policy, domain, seed, plan=PLAN):
                 break
             _, info = env.step(controller.previous, command, np.array(out["target"]))
             frames += 1
+            if trace is not None:
+                trace.step(env, controller, command, out, info, frames, phase)
             for key, value in info.items():
                 stats[key] += value
             new_heading = math.atan2(env.rotation[1, 0], env.rotation[0, 0])
@@ -95,7 +99,10 @@ def evaluate(env, policy, domain, seed, plan=PLAN):
         **stats,
     )
     checks = motion_checks(metrics, plan)
-    return dict(**metrics, checks=checks, passed=all(checks.values()))
+    result = dict(**metrics, checks=checks, passed=all(checks.values()))
+    if trace is not None:
+        trace.finish(result)
+    return result
 
 
 @lru_cache(maxsize=1)
@@ -121,7 +128,7 @@ def verify_export(directory):
     return verification
 
 
-def zero_speed(model, directory, seed, evidence):
+def zero_speed(model, directory, seed, evidence, *, trace=None):
     verification = verify_export(directory)
 
     class Measured(OnnxPolicy):
@@ -138,7 +145,7 @@ def zero_speed(model, directory, seed, evidence):
             return action
 
     policy = Measured(directory)
-    result = evaluate(Velocity(model), policy, Domain(), seed, ZERO_SPEED)
+    result = evaluate(Velocity(model), policy, Domain(), seed, ZERO_SPEED, trace=trace)
     np.savez(evidence, obs=policy.observations, action=policy.actions)
     calls = len(policy.observations)
     valid = calls == 1500 and not np.any(np.asarray(policy.observations)[:, -3:])
@@ -155,18 +162,29 @@ def zero_speed(model, directory, seed, evidence):
     return result
 
 
-def matrix(directory, log, short=False, workers=1):
+def matrix(directory, log, short=False, workers=1, *, trace=None):
     plan = SHORT if short else PLAN
     verification = verify_export(directory)
     policy = OnnxPolicy(directory)
     jobs = [(directory, verification["model_sha256"], plan, trial) for trial in TRIALS]
     results = []
+    if trace is not None and workers != 1:
+        raise ValueError("带轨迹的标准验收须按用例顺序执行")
+
+    def local_case(args):
+        if trace is None:
+            return run_case(args)
+        path, network, plan, (delay, play, seed) = args
+        env, candidate = worker(path, network)
+        return evaluate(
+            env, candidate, Domain(delay, play, bias=0.0006, noise=0.001), seed, plan, trace=trace
+        )
 
     with (
         log.open("x") as stream,
         ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as pool,
     ):
-        for result in pool.map(run_case, jobs) if pool else map(run_case, jobs):
+        for result in pool.map(run_case, jobs) if pool else map(local_case, jobs):
             results.append(result)
             print(json.dumps(result, allow_nan=False), file=stream, flush=True)
             print(

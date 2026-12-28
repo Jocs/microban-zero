@@ -19,11 +19,11 @@ def curriculum(rng, progress):
     return np.array([rng.uniform(0.03, 0.10), 0.0, 0.0])
 
 
-def save_actor(path, actor, observations, actions):
+def save_actor(path, actor, observations, actions, *, contract=None):
     """Store only numeric tensors and the robot contract in the portable actor file."""
     np.savez(
         path,
-        identity=json.dumps(identity()),
+        identity=json.dumps(identity() if contract is None else contract),
         w1=actor[0].weight.detach().T.cpu().numpy(),
         b1=actor[0].bias.detach().cpu().numpy(),
         w2=actor[2].weight.detach().T.cpu().numpy(),
@@ -33,32 +33,109 @@ def save_actor(path, actor, observations, actions):
     )
 
 
+class PPO:
+    """Shared two-layer PPO update. The caller owns rollouts, seeds and storage."""
+
+    def __init__(self, seed, device="cpu", width=63, lr=0.001):
+        import torch
+        from torch import nn
+
+        torch.set_num_threads(1)
+        torch.manual_seed(seed)
+        self.device = device
+
+        def net(out):
+            return nn.Sequential(nn.Linear(width, 64), nn.Tanh(), nn.Linear(64, out)).to(device)
+
+        self.actor, self.critic = net(18), net(1)
+        nn.init.orthogonal_(self.actor[-1].weight, gain=0.01)
+        nn.init.zeros_(self.actor[-1].bias)
+        self.log_std = nn.Parameter(torch.full((18,), -2.0, device=device))
+        self.params = (
+            list(self.actor.parameters()) + list(self.critic.parameters()) + [self.log_std]
+        )
+        self.optimizer = torch.optim.Adam(self.params, lr=lr)
+
+    def update(self, observations, step, rollout=24):
+        import torch
+        from torch import nn
+        from torch.distributions import Normal
+
+        device = self.device
+        actor, critic = self.actor, self.critic
+        optimizer = self.optimizer
+        before = [p.detach().clone() for p in actor.parameters()]
+        history = []
+        with torch.no_grad():
+            for _ in range(rollout):
+                inputs = torch.as_tensor(observations, dtype=torch.float32, device=device)
+                if not torch.isfinite(inputs).all():
+                    raise ValueError("观测存在非有限数")
+                dist = Normal(actor(inputs), self.log_std.exp())
+                actions = dist.sample()
+                observations, rewards, alive = step(actions.cpu().numpy())
+                history.append(
+                    (
+                        inputs,
+                        actions,
+                        dist.log_prob(actions).sum(-1),
+                        critic(inputs).squeeze(-1),
+                        torch.as_tensor(rewards, dtype=torch.float32, device=device),
+                        torch.as_tensor(alive, dtype=torch.float32, device=device),
+                    )
+                )
+            x, a, logp, values, rewards, alive = map(torch.stack, zip(*history, strict=True))
+            if not torch.isfinite(rewards).all():
+                raise ValueError("奖励存在非有限数")
+            next_value = critic(
+                torch.as_tensor(observations, dtype=torch.float32, device=device)
+            ).squeeze(-1)
+            gae = torch.zeros_like(next_value)
+            adv = torch.empty_like(values)
+            for t in reversed(range(len(history))):
+                delta = rewards[t] + 0.99 * alive[t] * next_value - values[t]
+                gae = delta + 0.99 * 0.95 * alive[t] * gae
+                adv[t] = gae
+                next_value = values[t]
+            returns = adv + values
+            adv = (adv - adv.mean()) / (adv.std() + 1e-6)
+            x, a, logp, returns, adv = (v.flatten(0, 1) for v in (x, a, logp, returns, adv))
+        for _ in range(5):
+            for idx in torch.randperm(len(x), device=device).chunk(4):
+                dist = Normal(actor(x[idx]), self.log_std.exp())
+                ratio = (dist.log_prob(a[idx]).sum(-1) - logp[idx]).exp()
+                surrogate = torch.minimum(ratio * adv[idx], ratio.clamp(0.8, 1.2) * adv[idx])
+                value_loss = (critic(x[idx]).squeeze(-1) - returns[idx]).square().mean()
+                loss = value_loss - surrogate.mean() - 0.01 * dist.entropy().sum(-1).mean()
+                if not torch.isfinite(loss):
+                    raise ValueError("PPO 损失存在非有限数")
+                optimizer.zero_grad()
+                loss.backward()
+                nn.utils.clip_grad_norm_(self.params, 1.0, error_if_nonfinite=True)
+                optimizer.step()
+        with torch.no_grad():
+            if not all(torch.isfinite(p).all() for p in self.params):
+                raise ValueError("训练参数存在非有限数")
+            delta = sum(
+                (p - q).square().sum() for p, q in zip(actor.parameters(), before, strict=True)
+            ).sqrt()
+            self.inputs, self.outputs = x, actor(x)
+        return dict(reward_mean=rewards.mean().item(), loss=loss.item(), weight_delta=delta.item())
+
+
 def train(directory, seed, iterations, nenv, device):
     if device == "cuda" and platform.system() != "Linux":
         raise RuntimeError(
             "CUDA training requires Linux NVIDIA. Use --device cpu for a short PPO test."
         )
     import torch
-    from torch import nn
-    from torch.distributions import Normal
 
     if device == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("No CUDA device detected")
     if iterations < 1 or nenv < 1:
         raise ValueError("iterations and envs must be positive")
-    torch.set_num_threads(1)
-    torch.manual_seed(seed)
+    learner = PPO(seed, device)
     rng = np.random.default_rng(seed)
-
-    def net(out):
-        return nn.Sequential(nn.Linear(63, 64), nn.Tanh(), nn.Linear(64, out)).to(device)
-
-    actor, critic = net(18), net(1)
-    nn.init.orthogonal_(actor[-1].weight, gain=0.01)
-    nn.init.zeros_(actor[-1].bias)
-    log_std = nn.Parameter(torch.full((18,), -2.0, device=device))
-    params = list(actor.parameters()) + list(critic.parameters()) + [log_std]
-    optimizer = torch.optim.Adam(params, lr=0.001)
     envs = [TASKS[TASK](load_model()) for _ in range(nenv)]
     commands = np.zeros((nenv, 3))
     ages = np.zeros(nenv, dtype=int)
@@ -92,70 +169,35 @@ def train(directory, seed, iterations, nenv, device):
         "initial_domains": [asdict(e.domain) for e in envs],
     }
     (directory / "config.json").write_text(json.dumps(config, indent=2))
+
+    def step(actions):
+        rewards, alive = [], []
+        for i, (env, a) in enumerate(zip(envs, actions, strict=True)):
+            reward, stat = env.step(a, commands[i])
+            ages[i] += 1
+            done = stat["fall"] or ages[i] >= 600
+            rewards.append(reward)
+            alive.append(float(not done))
+            if done:
+                reset(i)
+            elif ages[i] % 75 == 0:
+                commands[i] = curriculum(rng, epoch / iterations)
+        return obs(), rewards, alive
+
     for epoch in range(iterations):
-        history = []
-        with torch.no_grad():
-            for _ in range(config["rollout"]):
-                observations = obs()
-                dist = Normal(actor(observations), log_std.exp())
-                actions = dist.sample()
-                rewards, alive = [], []
-                for i, (env, a) in enumerate(zip(envs, actions.cpu().numpy(), strict=True)):
-                    reward, stat = env.step(a, commands[i])
-                    ages[i] += 1
-                    done = stat["fall"] or ages[i] >= 600
-                    rewards.append(reward)
-                    alive.append(float(not done))
-                    if done:
-                        reset(i)
-                    elif ages[i] % 75 == 0:
-                        commands[i] = curriculum(rng, epoch / iterations)
-                history.append(
-                    (
-                        observations,
-                        actions,
-                        dist.log_prob(actions).sum(-1),
-                        critic(observations).squeeze(-1),
-                        torch.tensor(rewards, device=device),
-                        torch.tensor(alive, device=device),
-                    )
-                )
-            x, a, logp, values, rewards, alive = map(torch.stack, zip(*history, strict=True))
-            next_value = critic(obs()).squeeze(-1)
-            gae = torch.zeros_like(next_value)
-            adv = torch.empty_like(values)
-            for t in reversed(range(len(history))):
-                delta = rewards[t] + 0.99 * alive[t] * next_value - values[t]
-                gae = delta + 0.99 * 0.95 * alive[t] * gae
-                adv[t] = gae
-                next_value = values[t]
-            returns = adv + values
-            adv = (adv - adv.mean()) / (adv.std() + 1e-6)
-            x, a, logp, returns, adv = (v.flatten(0, 1) for v in (x, a, logp, returns, adv))
-        for _ in range(5):
-            for idx in torch.randperm(len(x), device=device).chunk(4):
-                dist = Normal(actor(x[idx]), log_std.exp())
-                ratio = (dist.log_prob(a[idx]).sum(-1) - logp[idx]).exp()
-                surrogate = torch.minimum(ratio * adv[idx], ratio.clamp(0.8, 1.2) * adv[idx])
-                value_loss = (critic(x[idx]).squeeze(-1) - returns[idx]).square().mean()
-                loss = value_loss - surrogate.mean() - 0.01 * dist.entropy().sum(-1).mean()
-                optimizer.zero_grad()
-                loss.backward()
-                nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
-                optimizer.step()
-        stats = {"iteration": epoch + 1, "reward_mean": rewards.mean().item(), "loss": loss.item()}
+        stats = dict(iteration=epoch + 1, **learner.update(obs(), step))
         with (directory / "metrics.jsonl").open("a") as stream:
             print(json.dumps(stats, allow_nan=False), file=stream)
         if (epoch + 1) % 100 == 0 or epoch + 1 == iterations:
             print(stats, flush=True)
             with torch.no_grad():
-                save_actor(directory / "actor.npz", actor, x, actor(x))
+                save_actor(directory / "actor.npz", learner.actor, learner.inputs, learner.outputs)
             torch.save(
                 {
-                    "actor": actor.state_dict(),
-                    "critic": critic.state_dict(),
-                    "optimizer": optimizer.state_dict(),
-                    "log_std": log_std.detach(),
+                    "actor": learner.actor.state_dict(),
+                    "critic": learner.critic.state_dict(),
+                    "optimizer": learner.optimizer.state_dict(),
+                    "log_std": learner.log_std.detach(),
                     "iteration": epoch + 1,
                     "config": config,
                 },

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -30,8 +31,10 @@ HASHES = {
 }
 
 
-def fetch():
+def fetch(names=None):
     for name, (url, sha, key) in ORIGINS.items():
+        if names is not None and name not in names:
+            continue
         directory = BASE / name
         if directory.exists():
             print(f"Preserving {directory}, verify with baseline/identify")
@@ -65,12 +68,26 @@ def parameters(name):
 
 def verify_tree(src, sha, folder, *, python_only=False):
     # Compare each asset to the pinned Git tree before MuJoCo resolves includes.
-    tree = subprocess.check_output(["git", "ls-tree", "-r", sha, "--", folder], cwd=src)
+    tree = subprocess.check_output(
+        ["git", "ls-tree", "-r", sha, "--", folder],
+        cwd=src,
+        timeout=10,
+        env=dict(
+            os.environ, GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", GIT_NO_REPLACE_OBJECTS="1"
+        ),
+    )
+    if not tree:
+        raise ValueError("Missing upstream asset list")
     for row in tree.decode().splitlines():
         meta, path = row.split("\t")
         if python_only and not path.endswith(".py"):
             continue
-        blob = (src / path).read_bytes()
+        from mb.console.files import local
+
+        asset = local(src, path)
+        if not asset.is_file() or asset.stat().st_size > 32_000_000:
+            raise ValueError("Invalid upstream asset")
+        blob = asset.read_bytes()
         if hashlib.sha1(f"blob {len(blob)}\0".encode() + blob).hexdigest() != meta.split()[-1]:
             raise ValueError(f"Modified upstream asset: {path}")
     return tree

@@ -129,6 +129,7 @@ class Velocity:
         self.queue = [self.last.copy() for _ in range(domain.delay)]
         self.previous = np.zeros(18)
         self.ground = np.zeros(2, dtype=bool)
+        self.touchdown_n = None
 
     @property
     def rotation(self):
@@ -166,12 +167,19 @@ class Velocity:
         old_ground = self.ground.copy()
         self.ground[:] = False
         collision = False
-        for a, b in d.contact.geom:
+        # A 50 Hz diagnostic at first foot contact. The original reward does not
+        # use impact force. Do not infer a substep peak or impulse from this sample.
+        self.touchdown_n = None
+        for index, (a, b) in enumerate(d.contact.geom):
             if self.floor in (a, b):
                 foot = m.geom_bodyid[b if a == self.floor else a]
                 mask = self.feet == foot
                 self.ground |= mask
                 collision |= not mask.any()
+                if (mask[0] and not old_ground[0]) or (mask[1] and not old_ground[1]):
+                    force = np.empty(6)
+                    mj.mj_contactForce(m, d, index, force)
+                    self.touchdown_n = (self.touchdown_n or 0.0) + float(force[0])
             else:
                 collision = True
         slip = np.linalg.norm(d.site_xpos[self.soles, :2] - start, axis=1)[
@@ -185,19 +193,22 @@ class Velocity:
         q = d.qpos[self.plant.q]
         limit = bool(((q < LOWER - FEEDBACK_TOLERANCE) | (q > UPPER + FEEDBACK_TOLERANCE)).any())
         saturation = int(np.sum(np.abs(d.actuator_force) >= m.actuator_forcerange[:, 1] - 1e-6))
-        reward = (
-            2 * np.exp(-track / 0.0025)
-            + 2 * np.exp(-angular / 0.1)
-            + upright
-            - 0.04 * np.sum((action - self.previous) ** 2)
-            - 2 * slip / PERIOD
-            - 4 * collision
-            - 2 * limit
-            - 0.05 * saturation
-            - 10 * fallen
-        )
-        if not np.any(command):
-            reward += float(self.ground.all()) - 2 * np.linalg.norm(velocity)
+        # Keep the original scalar and expose the same terms to the local lab.
+        self.reward_terms = {
+            "linear": float(2 * np.exp(-track / 0.0025)),
+            "angular": float(2 * np.exp(-angular / 0.1)),
+            "upright": float(upright),
+            "action_change": float(-0.04 * np.sum((action - self.previous) ** 2)),
+            "slip": float(-2 * slip / PERIOD),
+            "collision": -4 * int(collision),
+            "limit": -2 * int(limit),
+            "saturation": -0.05 * saturation,
+            "fall": -10 * int(fallen),
+            "stand": 0.0
+            if np.any(command)
+            else float(self.ground.all() - 2 * np.linalg.norm(velocity)),
+        }
+        reward = sum(self.reward_terms.values())
         self.previous = np.array(action, copy=True)
         return float(reward), {
             "fall": bool(fallen),

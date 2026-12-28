@@ -98,6 +98,7 @@ def _build(directory, checkpoint, seed):
         "graph_sha256": sha256(model.graph.SerializeToString()).hexdigest(),
         "checkpoint_sha256": file_hash(checkpoint) if checkpoint is not None else None,
         "count": len(samples),
+        "vectors_sha256": file_hash(output / "vectors.npz"),
         "max_error": err,
         "torch_max_error": torch_error,
     }

@@ -35,6 +35,13 @@ def check_export(folder, identity):
         raise ValueError("物理模型、关节表或 CAD 摘要不符")
     kind = manifest["kind"]
     verification = document(local(folder, "verification.json"))
+    vector_file = local(folder, "vectors.npz")
+    if not vector_file.is_file() or not vector_file.stat().st_size:
+        raise ValueError("缺少导出一致性测试向量")
+    if "vectors_sha256" in verification:
+        with vector_file.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != verification["vectors_sha256"]:
+                raise ValueError("导出测试向量摘要不符")
     if kind == "PPO":
         verify_export(SimpleNamespace(kind=kind, model_sha256=model), verification)
     elif kind != "MOCK":
@@ -75,6 +82,11 @@ def verified_report(path, identity, policies, scenario):
         raise ValueError("找不到同版本的兼容策略与数值验证")
     if any(report["model"].get(k) != v for k, v in identity.items()):
         raise ValueError("验收场景摘要不符")
+    if "evidence_sha256" in report:
+        data = local(path.parent, "vectors.npz" if scenario == "zero-speed" else "cases.jsonl")
+        with data.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != report["evidence_sha256"]:
+                raise ValueError("验收数值证据摘要不符")
     return actual, report.get("status")
 
 
@@ -110,8 +122,8 @@ def zero_speed(path, identity, policies):
     actual, status = verified_report(path, identity, policies, "zero-speed")
     if actual["passed"] is True:
         verify_complete(actual, ZERO_SPEED)
-    section = actual["segments"]["zero_speed"]
-    drift = math.hypot(section["dx_m"], section["dy_m"])
+    section = actual["segments"].get("zero_speed")
+    drift = math.hypot(section["dx_m"], section["dy_m"]) if section else None
     passed = (
         actual["kind"] == "PPO"
         and actual["passed"] is True
@@ -199,6 +211,7 @@ def matrix(path, identity, policies):
                 failed=[k for k, v in row["checks"].items() if v is not True],
                 walk_m=walk,
                 limits=[s["name"] for s in row.get("limit_feedback", [])],
+                limit_feedback=row.get("limit_feedback", []),
             )
         )
     passed = sum(item["passed"] is True for item in cases)
