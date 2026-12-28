@@ -39,9 +39,14 @@ def limit(desired, last_target):
     return np.clip(np.clip(desired, last - RATE / 50, last + RATE / 50), LOWER, UPPER)
 
 
+def desired_angles(policy, action, head=0.0):
+    """Map gait output to the requested angles before joint limits and rate protection."""
+    clipped = np.clip(action, -policy.clip, policy.clip)
+    return np.r_[policy.reference + policy.scale * clipped, head]
+
+
 def targets(policy, action, last_target, head=0.0):
-    a = np.clip(vector(action, 18), -policy.clip, policy.clip)
-    return limit(np.r_[policy.reference + policy.scale * a, head], last_target)
+    return limit(desired_angles(policy, vector(action, 18), head), last_target)
 
 
 CONTRACT = dict(

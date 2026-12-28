@@ -6,7 +6,7 @@ from dataclasses import asdict
 import numpy as np
 
 from mb.joints import FEEDBACK_TOLERANCE, JOINTS, LOWER, NAMES, RATE, UPPER
-from mb.policy import digest, limit, vector
+from mb.policy import desired_angles, digest, limit, vector
 from mb.sim import load_model
 from training.task import Domain, Velocity
 
@@ -92,7 +92,7 @@ def advance(env, action, command, *, ref=None, active=None, final=False, neutral
     elif ref is not None:
         desired = track_target(ref, action)
     else:
-        desired = np.r_[env.reference + env.scale * np.clip(action, -env.clip, env.clip), 0.0]
+        desired = desired_angles(env, action)
     last = env.last
     guard = limit(desired, last)
     _, stats = env.step(action, command, guarded_target=guard)

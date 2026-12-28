@@ -161,3 +161,19 @@ def test_contact_force_is_a_diagnostic_only_on_landing():
             assert env.touchdown_n is None
         assert "touchdown_n" not in stats and "touchdown_n" not in env.reward_terms
     assert seen and max(seen) > 0 and np.isfinite(seen).all()
+
+
+def test_gait_requests_keep_raw_precision_until_the_controller_guard():
+    from mb.policy import targets
+
+    env = Velocity(load_model(free=True))
+    env.reference = np.linspace(-0.01, 0.01, 18)
+    env.scale, env.clip = 0.125, 0.75
+    action = np.linspace(-1, 1, 18)
+    _, _, desired, last = advance(env, action, np.zeros(3))
+    expected = env.reference + 0.125 * np.clip(action, -0.75, 0.75)
+    np.testing.assert_array_equal(desired, np.r_[expected, 0.0])
+    guarded = targets(env, action, last, head=0.02)
+    np.testing.assert_allclose(guarded[:-1], env.last[:-1], atol=1e-7)
+    assert guarded[-1] == pytest.approx(0.02)
+    assert env.last[-1] == 0

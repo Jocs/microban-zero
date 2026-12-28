@@ -9,7 +9,7 @@ import numpy as np
 from mb.diagnostics import acceptance
 from mb.files import local
 from mb.joints import JOINTS, NAMES
-from mb.policy import digest
+from mb.policy import desired_angles, digest
 from mb.trials import TRIALS
 from training import accept
 from training.export import export, file_hash
@@ -61,11 +61,7 @@ class Trace:
         if frame % 25 == 0:
             self.job.check()
         action = controller.previous if out["state"] in ("WALK", "STOPPING") else None
-        desired = (
-            np.r_[env.reference + env.scale * np.clip(action, -env.clip, env.clip), env.last[-1]]
-            if action is not None
-            else None
-        )
+        desired = desired_angles(env, action, head=env.last[-1]) if action is not None else None
         row = record(
             env,
             self.context,
