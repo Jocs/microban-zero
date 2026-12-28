@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from mb.console import evidence
+from mb.diagnostics import acceptance
 from mb.files import local
 from mb.joints import JOINTS, NAMES
 from mb.policy import digest
@@ -173,7 +173,7 @@ def verify(job):
         stage = Path(tmp) / "output"
         policy = stage / "policy"
         verified = export(policy, local(job.folder, "initial.npz"), spec["options"]["seed"])
-        info = evidence.check_export(policy, spec["physics"])
+        info = acceptance.check_export(policy, spec["physics"])
         if verified["checkpoint_sha256"] != spec["parent"]["sha256"] or info["kind"] != "PPO":
             raise ValueError("标准策略与指定检查点不匹配")
         outcome = dict(
@@ -221,7 +221,7 @@ def verify(job):
                     policy=outcome["policy"],
                 ),
             )
-            check = evidence.zero_speed if task == "zero" else evidence.matrix
+            check = acceptance.zero_speed if task == "zero" else acceptance.matrix
             review = check(summary, spec["physics"], [info])
             outcome.update(
                 report="runs/training/" + name + "/" + report_name,

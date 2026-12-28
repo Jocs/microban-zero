@@ -1,6 +1,5 @@
 """Read-only catalogue, aligned feedback, bounded history pages and offline recomputation."""
 
-import math
 import re
 from collections import Counter
 from hashlib import sha256
@@ -11,6 +10,7 @@ import numpy as np
 from mb.control import feedback
 from mb.demo import TAMPER_FRAME, verify_replay
 from mb.diagnostics import feetech, trace
+from mb.diagnostics.files import number
 from mb.joints import FEEDBACK_TOLERANCE, JOINTS
 from mb.records import metadata
 
@@ -54,12 +54,6 @@ def key(root, path, identity=None):
     if isinstance(identity, str):
         value += "\0" + identity
     return sha256(value.encode()).hexdigest()[:24]
-
-
-def number(x):
-    if type(x) is int and x.bit_length() > 64:
-        return None
-    return x if type(x) in (int, float) and math.isfinite(x) else None
 
 
 def brief(report):

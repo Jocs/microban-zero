@@ -14,6 +14,7 @@ from mb.records import JsonLog, save
 from mb.records import metadata as record_metadata
 
 from . import feetech, hat, imu, shadow, trace
+from .acceptance import verify_export
 from .calibration import SCOPES, audit
 from .files import load
 from .fixtures import verify
@@ -217,21 +218,6 @@ def verify_fixtures(args):
     result = verify(args.directory)
     report(result)
     return 0 if result["within_budget"] else 2
-
-
-def verify_export(policy, evidence):
-    """Bind shadow reads to a numerically checked export before opening devices."""
-    errors = (evidence.get("max_error"), evidence.get("torch_max_error"))
-    if (
-        policy.kind != "PPO"
-        or evidence.get("kind") != "PPO"
-        or evidence.get("model_sha256") != policy.model_sha256
-        or not re.fullmatch("[0-9a-f]{64}", str(evidence.get("checkpoint_sha256")))
-        or type(evidence.get("count")) is not int
-        or evidence["count"] <= 255
-        or any(type(v) not in (int, float) or not 0 <= v < 1e-4 for v in errors)
-    ):
-        raise ValueError("策略缺少匹配的 PPO 训练器与 ONNX 一致性证据")
 
 
 def observe(args):

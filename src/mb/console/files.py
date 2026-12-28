@@ -1,12 +1,9 @@
 """Path and JSON boundaries shared by console operations."""
 
-import json
+from mb.diagnostics.files import document, lines
+from mb.files import finite, local, unique
 
-from mb.diagnostics.files import load
-from mb.files import finite as finite
-from mb.files import local as local
-from mb.files import strict_json
-from mb.files import unique as unique
+__all__ = ["document", "finite", "lines", "listed", "local", "unique"]
 
 
 def listed(root, pattern):
@@ -18,24 +15,3 @@ def listed(root, pattern):
                 yield path
         except (ValueError, OSError):
             continue
-
-
-def document(path):
-    if path.stat().st_size > 2_000_000:
-        raise ValueError("JSON 摘要过大")
-    result = load(path)
-    if not isinstance(result, dict):
-        raise ValueError("需要 JSON 对象")
-    json.dumps(result, allow_nan=False)
-    return result
-
-
-def lines(path):
-    with path.open("rb") as stream:
-        while data := stream.readline(1_000_001):
-            if len(data) > 1_000_000:
-                raise ValueError("单帧记录过大")
-            value = strict_json(data)
-            if not isinstance(value, dict):
-                raise ValueError("无效的日志行")
-            yield value
