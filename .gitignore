@@ -24,3 +24,5 @@ __pycache__/
 /web/dist/
 /web/playwright-report/
 /web/test-results/
+# The Lab brief and example JSON are tracked in unpacked form.
+/Microban-Zero-Lab-Kit.zip
