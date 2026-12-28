@@ -27,7 +27,7 @@
 | [健康总览](https://kissqy.github.io/Microduck-kissqy/build/start.html#overview)和 `static/inspection.js` 展示频率、反馈数量、电压、温度、逐设备通信、缺包及迟到 | **保留**联动排错。增加首个失效帧、样本年龄、抑制目标与故障锁定。未测指标留空，避免把旧反馈当实时值 |
 | `static/system-log.js`、`diagnostic-export.js`、`app.js` 区分系统日志、精简诊断与可播放快照，完整回看约 120 秒、10 Hz | **保留**故障摘要与历史回看。复算使用本机逐控制帧日志，避免快照跳过相邻的第 400、401 帧 |
 | [实体及网页手柄](https://kissqy.github.io/Microduck-kissqy/build/start.html#control)提供 HOME、保持、行走、转向、卸力，显示当前控制方 | **改造**为键盘和按住生效的按钮，保留单一控制方及明确回执。实体手柄、触屏摇杆、关节 CSV 快照列为后续候选 |
-| [维护及升级](https://kissqy.github.io/Microduck-kissqy/build/start.html#firmware)和[独立训练台](https://kissqy.github.io/Microduck-kissqy/build/advanced.html)覆盖版本、固件、任务、训练曲线和导出 | 普通模式只读训练记录、兼容性和验收结果。`--lab` 可创建本地离线仿真实验。系统刷写、设备调参和远程训练调度仍在中控台外完成。固件和模型升级见[部署与升级方案](deployment.md) |
+| [维护及升级](https://kissqy.github.io/Microduck-kissqy/build/start.html#firmware)和[独立训练台](https://kissqy.github.io/Microduck-kissqy/build/advanced.html)覆盖版本、固件、任务、训练曲线和导出 | 默认可创建本地离线仿真实验，查看训练记录、兼容性和验收结果。系统刷写、设备调参和远程训练调度仍在中控台外完成。固件和模型升级见[部署与升级方案](deployment.md) |
 | [手机、画面和语音](https://kissqy.github.io/Microduck-kissqy/build/start.html#mobile)、ToF、灯光、自主探索及 [V402 动作编排](https://github.com/kissqy/Microduck-kissqy/releases/tag/console-studio-v402) | **不纳入 MVP**。本机没有对应硬件或已验收的动作库。多机管理、云端遥控也不在首版范围 |
 
 核对用 `kissqyduck-Console-Studio-V402.zip` 的 SHA-256 为 `6b647666d88219e85896db43914d54248eeec4a7b2ed2baa5ad177a9719652ac`，与发布附件摘要一致。遵循上游[分项许可](https://github.com/kissqy/Microduck-kissqy/blob/main/LICENSE)，仅借鉴操作流程，不引入其代码、界面素材、固件、权重或配置。
@@ -41,15 +41,20 @@ make setup
 make console
 ```
 
-打开 [http://127.0.0.1:7819/](http://127.0.0.1:7819/)，按 `Ctrl+C` 停止服务。初次打开优先选择 `runs/free` 或 `runs/demo`，无记录时可直接生成新演示。右上角「使用说明」也提供生成入口。各次生成的演示和实时仿真使用 `runs/console/` 下独立的运行目录，旧文件保持不变。若在命令行向同一目录重新生成演示，请在「日志与回放」刷新列表并重新选择。
+打开终端打印的地址，默认是 [http://127.0.0.1:7819/](http://127.0.0.1:7819/)，按 `Ctrl+C` 停止服务。默认端口被占用时会另选空闲端口。
+
+**日常只用 `make console`。** 所有页面共用一个地址和会话。设备默认锁定，需要诊断时在「台架与标定」核对已保存的节点，再单次确认。无需切换启动参数。下表中的三个权限选项互斥，仅用于限制会话。
+
+初次打开优先选择 `runs/free` 或 `runs/demo`，无记录时可直接生成新演示。右上角「使用说明」也提供生成入口。各次生成的演示和实时仿真使用 `runs/console/` 下独立的运行目录，旧文件保持不变。若在命令行向同一目录重新生成演示，请在「日志与回放」刷新列表并重新选择。
 
 | 命令 | 用途 |
 |---|---|
 | `make console-build` | 按 `web/package-lock.json` 安装依赖，运行 TypeScript 检查和 Vite 构建。静态文件在 `web/dist/` |
 | `./mb console` | 由 Python 直接提供构建产物和本地接口。运行时无需 Node.js 或外网。可用 `--port 0` 自动选端口 |
 | `./mb console --read-only` | 查看已有记录、复算、查看证据和导出。不能打开逐机档案、保存修改、请求设备访问或启动仿真 |
-| `./mb console --bench` | 在设备所在主机运行。仅开放[指定台架任务](diagnostics.md#使用中控台)，逐项确认。与只读模式互斥，不提供实机运动入口 |
-| `make lab-setup`、`make lab` | 准备隔离的 CPU 环境，启动 `./mb console --lab`。与 `--read-only`、`--bench` 互斥。仅训练模式可写动作和运行本地训练任务 |
+| `./mb console --bench` | 台架专用，直接进入「台架与标定」。保留[逐次确认](diagnostics.md#使用中控台)，禁用私人动作库、动作编辑和训练任务 |
+| `./mb console --lab` | 仿真专用，直接进入「训练」。禁用逐机档案和设备诊断 |
+| `make lab-setup` | 首次安装独立 CPU 训练环境。已启动的中控台可在训练页重新检查 |
 | `make console-dev` | 前端开发。在另一终端保持 `./mb console` 运行，打开 Vite 打印的本地地址。开发代理连接 `127.0.0.1:7819` |
 | `make console-test` | 构建并用 Chromium、WebKit 跑 Playwright。首次先执行 `make console-build` 和 `(cd web && npx playwright install chromium webkit)`。测试在临时目录启动隔离服务 |
 
@@ -73,7 +78,7 @@ make console
 
 ### 在中控台使用训练页
 
-按[本地训练台指南](lab.md)启动，使用同一个回环服务的 [#lab](http://127.0.0.1:7819/#lab) 入口。普通和只读中控可以查看公开运行副本、已保存的评估和摘要。私人动作库、草稿、实时训练快照和改变实验状态的操作仅在训练模式开放。训练模式屏蔽逐机档案和设备访问。一个仓库的所有端口共享运行锁。先结束固定基座实时仿真，再开始训练。
+点击「训练」或打开 [#lab](http://127.0.0.1:7819/#lab)，按[训练台指南](lab.md)编辑动作、试跑或训练。进入总览和训练页不会列出或读取逐机档案。后台训练、实时仿真、标定保存和台架操作共用仓库级任务锁。暂停训练仍占用锁，要切换到冲突任务请先停止并等待保存完成。浏览其他页面和切回训练页不会重启任务。
 
 训练页黄色条显示模型、运行号和最近状态。切到其他页面后可通过「返回监看」回到当前任务。动作编辑仅预览关节角，试跑与评估用自由基座实际反馈、躯干世界坐标和固定地面。旧日志缺少位置时显示「无位移数据」。回放暂停只停画面。离开浏览器会保留任务，`Ctrl+C` 关闭服务时等待安全保存并回收所属进程。
 

@@ -6,7 +6,7 @@
 
 1. 用 `git rev-parse --show-toplevel`、`git status --short` 和当前提交确认位置与用户已有修改。保留已有工作，不做强制重置、清理用户目录、提交、推送、外部部署或付费操作。
 2. 首先通读 `docs/Microban-Zero-Lab-MVP.md`。若用户把两份文件都放在根目录，读取同名根目录文件即可。它是本任务的产品要求，按 L01–L14 进行验收。样例位于 `docs/examples/lab/shallow-squat.json` 与 `shallow-squat.expected.json`。若只有两份 Markdown，按照需求文档第 5.2 节现场生成示例并复算，不能把文档中的数值写死到产品。若本地资产已经升级，保留旧样例和失配提示，根据新身份另建示例并重新试跑。
-3. 阅读根及涉及子目录的 `AGENTS.md`、`MVP.md`、`docs/console.md`、`docs/training.md`、`docs/progress.md`、`docs/dynamics.md`、`docs/sweep.md` 和现有测试。需求基于 `501adec`，以实际分支为准。若代码已有更好的等价能力，沿用它并说明映射。现有中控台对训练只读的范围通过本次显式的离线训练模式扩展，原有硬件、标定、安全和发布条件不变。
+3. 阅读根及涉及子目录的 `AGENTS.md`、`MVP.md`、`docs/console.md`、`docs/training.md`、`docs/progress.md`、`docs/dynamics.md`、`docs/sweep.md` 和现有测试。需求基于 `501adec`，以实际分支为准。若代码已有更好的等价能力，沿用它并说明映射。现有中控台对训练只读的范围通过本地仿真训练入口扩展，原有硬件、标定、安全和发布条件不变。
 4. 检查 `src/mb/{assembly,sim,joints,policy,control,trials}.py`、`src/mb/console/`、`training/{task,ppo,export,accept,identify,upstream}.py`、`web/src/{main,station,core,simulation,Logs,Monitor}.*`、`web/src/viewer/`、Makefile 与锁文件。先跑能够执行的基线测试，区分历史失败和本次引入的问题。
 
 ## 二、必须实际参考的三个上游
@@ -21,7 +21,7 @@
 
 ## 三、按可验证的纵向流程实施
 
-**A. 扩展已有中控台。** 复用 Python 同源回环服务、React 19、TypeScript、Vite、Tailwind、现有视觉与 CAD 渲染。新增「训练」导航和训练台、动作编辑、回放对比三个工作区。新增 `make lab-setup`、`make lab`、`make lab-bench`，由 `./mb console --lab` 启用本地训练写操作。不要另起一个不共享会话、模型和数据的新应用。保留 `make console`、`--read-only` 和 `--bench`。先打通真实自由基座样例与逐帧反馈，给 viewer 增加世界位置和四元数，固定地面，防止画面掩盖位移和跌倒。
+**A. 扩展已有中控台。** 复用 Python 同源回环服务、React 19、TypeScript、Vite、Tailwind、现有视觉与 CAD 渲染。新增「训练」导航和训练台、动作编辑、回放对比三个工作区。使用 `make lab-setup`、`make lab-bench` 分别准备训练环境和测速，`make console` 统一启动中控台和本地仿真训练。设备默认锁定，诊断须逐次确认。不要另起一个不共享会话、模型和数据的新应用。保留可选的权限限制 `--lab`、`--read-only` 和 `--bench`。先打通真实自由基座样例与逐帧反馈，给 viewer 增加世界位置和四元数，固定地面，防止画面掩盖位移和跌倒。
 
 **B. 动作编辑与试跑。** 实现选轴联动、角度输入、整身关键帧时间轴、插值、撤销重做、播放、版本化、草稿冲突、导入导出与每帧有效限位和限速检查。第一个样例为 3 秒浅蹲。参考播放和自由基座物理试跑要能独立执行。用相同输入复现两组实际仿真，保留目标、受保护目标、实际施加值和反馈。禁止将参考角写入物理状态来模拟学习效果。
 
@@ -55,7 +55,7 @@ make lab-setup
 make lab-bench
 ```
 
-补充可重复的短测命令或脚本，在临时输出目录覆盖三类任务。从随机参数执行真实 PPO 更新，检查权重改变、非有限数、检查点重载、动作与轨迹的关联、零修正基准、原机隔离及拒绝错误维度。自行启动 `make lab`，用浏览器实际跑完一条从编辑到回放的路径。不要只对模拟接口截图。保留原有 Chromium 和 WebKit 测试。验证第 400、401、405 帧的既有保护及篡改回放检测。
+补充可重复的短测命令或脚本，在临时输出目录覆盖三类任务。从随机参数执行真实 PPO 更新，检查权重改变、非有限数、检查点重载、动作与轨迹的关联、零修正基准、原机隔离及拒绝错误维度。自行启动 `make console`，用浏览器实际跑完一条从编辑到回放的路径。不要只对模拟接口截图。保留原有 Chromium 和 WebKit 测试。验证第 400、401、405 帧的既有保护及篡改回放检测。
 
 在目标 Mac 可用时，留存架构、系统版本、实际内存、串行与并行端到端样本/秒、开关监看影响和浏览器响应。没有目标机器就完成可运行的 CPU 测试，提供 Mac 自测入口，明确标注未实测项。训练不收敛与程序不可运行应分别诊断。不要为了得到漂亮成绩启动无限训练，或替用户消耗云资源。
 

@@ -2,6 +2,8 @@
 
 2026-12-28 · [操作指南](lab.md) · [项目进度](progress.md) · [上游与许可](upstream.md#microban-zero-lab-的三个参考项目)
 
+> **启动方式已更新。** 中控台和训练台现已合并，日常执行 `make console`。下文保留首次验收时使用的历史命令。最新验证见[中控台进度](progress.md#本地中控台)。
+
 在 Apple M4 Pro 上完成从编辑动作、自由基座试跑、PPO 更新、独立评估到逐帧对比的闭环。**平台可用。Zero 步态仍未通过。** 下表判定的是开发工具。保留已有 M2 步态 0/30 结论，未新增实机、标定、部署或发布资格。
 
 [动作编辑截图](images/lab-editor.png) · [训练监看截图](images/lab-training.png) · [双画面对比截图](images/lab-replay.png) · [验收要求](Microban-Zero-Lab-MVP.md#9-验收清单)
@@ -135,5 +137,5 @@ node web/e2e/lab-perf.mjs 600
 - 离线重建（`offline.py`）从空白目录开始，带入源代码、CAD、样例和 26 个经过哈希校验的公开模型文件。禁止 uv、pip 和 npm 联网，不带入既有虚拟环境、node_modules、运行记录、标定档案或可选原机资源。先确认基础中控没有加载 torch，再安装训练环境，比较构建结果并执行三类短训。首次在未填充缓存的新机器上安装依然需要联网。
 - 旧 CLI 回归（`cli-regress.log`）包括 `make demo`、`make simulate`、`make sim-smoke`、`make replay`、CPU 训练、指定导出、零速和短测，以及 8 项离线 bench 测试。两种 600 帧演示均在 400 帧停止生成目标、401 帧锁定故障、405 帧恢复采样且保持禁用。两套回放最大误差 0 rad，均检出第 175 帧的单一改动。19/19 轴仿真脉冲通过。
 - 52 项浏览器回归（`console-test.log`）用临时目录，Chromium 和 WebKit 各 26 项。第一次需准备 Playwright 的 Chromium 和 WebKit。可选的原机资源由 `make lab-original` 显式准备。录屏和性能脚本默认使用本机 Chrome，可设置 `MB_HEADLESS_CHROMIUM=1` 改用 Chromium。录屏脚本输出原始 WebM、截图和动作/训练摘要，MP4 编码信息（`video.json`）来自本机无音轨转码与全片解码验证。另在 1440 与 390 像素宽的 Chrome（`report-qa.log`） 核对离线页的截图、链接、轮次切换和视频跳转。
-- 本次验证保留 7819 上原有的监听进程，使用 `make lab ARGS="--port 7820"` 启动本机训练台。服务日志（`server.log`）和静态资源逐文件核对（`server-qa.log`）留在本地。以后直接运行 `make lab` 时，以终端打印的实际地址为准。首次建议先打开上表中的原版浅蹲试跑。需要新结果时在编辑器另存版本再启动，不会覆盖历史。
-- 本次后台启动的服务可在项目根目录执行 `./runs/lab-validation/stop-lab.command` 关闭。请先在页面中「停止并保存」正在运行的实验。本次关闭脚本（`stop-lab.command`）只匹配此次进程及其启动时间、目录和端口，已在临时服务验证退出与拒绝重复关闭（`stop-check.log`）。自行用终端启动的服务按 `Ctrl+C` 结束。
+- 首次验收时 7819 已被占用，训练台另用 7820。两项服务均已关闭，旧的 `stop-lab.command` 只匹配当时的进程。服务日志、静态资源核对与退出检查保留在 `server.log`、`server-qa.log` 和 `stop-check.log`。
+- 当前用 `make console` 启动，打开终端打印的地址，点「训练」。可先打开上表的原版浅蹲试跑。需要新结果时另存版本再启动。退出前请先在页面中「停止并保存」正在运行的实验，再到对应终端按 `Ctrl+C`。

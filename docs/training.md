@@ -4,7 +4,7 @@
 
 ## 开发机本地训练台
 
-Mac 上依次执行 `make lab-setup`、`make lab`，打开[训练页](http://127.0.0.1:7819/#lab)。详见[操作、故障恢复与数据目录](lab.md)和[本机验证报告](lab-validation.md)。`make lab-smoke` 在空白临时目录中跑三类 PPO 短训。`make lab-bench` 比较 8 环境下串行和 2、4、8 个常驻进程。浏览器和 CLI 共用原生 MuJoCo、飞特估算动力学和 PPO 更新。独立的 PyTorch CPU 环境在 `local/training/lab/`，中控进程不导入 PyTorch。
+Mac 上首次用 `make lab-setup` 准备训练环境。日常执行 `make console`，打开[训练页](http://127.0.0.1:7819/#lab)。详见[操作、故障恢复与数据目录](lab.md)和[本机验证报告](lab-validation.md)。`make lab-smoke` 在空白临时目录中跑三类 PPO 短训。`make lab-bench` 比较 8 环境下串行和 2、4、8 个常驻进程。浏览器和 CLI 共用原生 MuJoCo、飞特估算动力学和 PPO 更新。独立的 PyTorch CPU 环境在 `local/training/lab/`，中控进程不导入 PyTorch。
 
 - 站立和速度沿用 `mb.policy.v2` 的 63→18 接口。选择该次运行的检查点才能触发标准导出、零速测试或矩阵。实验记录按运行号和策略摘要关联，无默认策略回退。短矩阵仅核对 30 组 × 96 帧流程，完整矩阵需显式确认。
 - 动作跟踪用 `mb.lab.track.v1` 的 100→18 残差策略，头部走独立轨道。固定版本后用相同条件比较中立保持、无学习修正和训练策略。跟踪包不能用于标准导出、影子推理或发布。
