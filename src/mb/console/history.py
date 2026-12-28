@@ -386,76 +386,126 @@ def stats(frames):
     return result
 
 
+class _ShadowPackets:
+    """Keep a bounded preview, but verify every raw read leading up to a shadow frame."""
+
+    def __init__(self):
+        self.preview = []
+        self.count = 0
+        self._invalid = False
+        self._feedback = {}
+
+    def add(self, packet, index, *, visible):
+        if visible:
+            self.count += 1
+            if len(self.preview) < 200:
+                self.preview.append(dict(before=index, **packet))
+        _, values = read_packet(packet)
+        if values is None:
+            self._invalid = True
+        elif values:
+            self._feedback = values
+
+    def consume(self, frame):
+        invalid, values = self._invalid, self._feedback
+        self._invalid, self._feedback = False, {}
+        if frame["state"] != "SHADOW":
+            return
+        if invalid or values.keys() != set(IDS):
+            frame.update(
+                q=None,
+                dq=None,
+                target=None,
+                ticks=None,
+                bus=1,
+                reason="bad_packet",
+                bad=sorted(set(IDS) - values.keys()),
+            )
+        elif frame["q"] is not None:
+            frame["devices"] = [dict(id=i, candidate_feedback=values[i]) for i in IDS]
+
+
+def _session_events(frame, entries):
+    for entry in entries:
+        code = entry.get("code")
+        level = entry.get("level", "info")
+        if not isinstance(code, str) or level not in ("info", "warn", "error"):
+            raise ValueError("操作事件无效")
+        yield event(frame, code, "session", level)
+
+
+def _bus_capture_matches(ids, actual, frames):
+    """The final read must cover the requested IDs and agree with the reported feedback."""
+    if not isinstance(ids, list) or not ids or not isinstance(actual, list):
+        return False
+    if len(set(ids)) != len(ids) or not all(isinstance(row, dict) for row in actual):
+        return False
+    if Counter(row.get("id") for row in actual) != Counter(ids):
+        return False
+    if not frames or frames[-1].get("read_ids") != ids:
+        return False
+    feedback = frames[-1].get("feedback")
+    if not feedback or any(frame.get("bus") for frame in frames):
+        return False
+    return all(
+        row.get("candidate_feedback") is None
+        or feedback.get(row["id"]) == row["candidate_feedback"]
+        for row in actual
+    )
+
+
+def _diagnostic_error(scenario, details, frames, total_frames):
+    actual = details["actual"]
+    if scenario == "bus" and not _bus_capture_matches(details["ids"], actual, frames):
+        return "指定 ID、总线事务或反馈不完整，本轮无效"
+    if scenario == "shadow":
+        expected = (actual or {}).get("frames")
+        if total_frames is not None and expected is not None and expected != total_frames:
+            return "影子帧数与采集摘要不符"
+        if any(frame.get("state") != "SHADOW" or frame.get("q") is None for frame in frames):
+            return "影子回读不完整或运动未明确禁用"
+    return None
+
+
 def page(root, run, offset=0):
     if type(offset) is not int or offset < 0 or offset % PAGE:
         raise ValueError("无效的起始帧")
     path, info, item = resolve(root, run)
-    frames, events, packets = [], [], []
-    index = raw_count = 0
+    frames, events = [], []
+    packets = _ShadowPackets()
+    index = 0
     origin = None
     prev = {}
     error = item["error"]
-    raw_bad = False
-    raw_feedback = None
     try:
         for row in lines(path):
+            # Decode one prior frame and its packets only to detect transitions at the boundary.
             if "raw" in row:
-                if offset <= index < offset + PAGE:
-                    raw_count += 1
-                    if len(packets) < 200:
-                        packets.append(dict(before=index, **row["raw"]))
                 if offset - 1 <= index < offset + PAGE:
-                    _, values = read_packet(row["raw"])
-                    if values is None:
-                        raw_bad = True
-                    elif values:
-                        raw_feedback = values
+                    packets.add(row["raw"], index, visible=index >= offset)
                 continue
             if not index:
                 origin = row.get("received_ns", row.get("start_ns"))
             if index >= offset + PAGE:
                 break
-            # One look-behind preserves real transitions across page boundaries.
-            if index >= offset - 1:
-                if item["diagnostic"] and row.get("mode") != "SHADOW":
-                    f = diagnostic(row, index, item["scenario"], origin)
-                else:
-                    f = snapshot(row)
-                    if f["state"] == "SHADOW":
-                        if raw_bad or set(raw_feedback or {}) != set(IDS):
-                            f.update(
-                                q=None,
-                                dq=None,
-                                target=None,
-                                ticks=None,
-                                bus=1,
-                                reason="bad_packet",
-                                bad=sorted(set(IDS) - set(raw_feedback or {})),
-                            )
-                        elif f.get("q") is not None:
-                            f["devices"] = [
-                                dict(id=i, candidate_feedback=raw_feedback[i]) for i in IDS
-                            ]
-                    raw_bad, raw_feedback = False, None
-                    if f["frame"] != index or (
-                        row.get("run_id") and row.get("run_id") != item["run_id"]
-                    ):
-                        error = error or f"第 {index} 帧缺失、错序或运行编号不符"
-                if index < offset:
-                    prev = f
-                    index += 1
-                    continue
-                frames.append(f)
-                events.extend(changes(f, prev))
-                for entry in row.get("events", []):
-                    if not isinstance(entry.get("code"), str) or entry.get("level", "info") not in (
-                        "info",
-                        "warn",
-                        "error",
-                    ):
-                        raise ValueError("操作事件无效")
-                    events.append(event(f, entry["code"], "session", entry.get("level", "info")))
-                prev = f
+            if index < offset - 1:
+                index += 1
+                continue
+
+            if item["diagnostic"] and row.get("mode") != "SHADOW":
+                frame = diagnostic(row, index, item["scenario"], origin)
+            else:
+                frame = snapshot(row)
+                packets.consume(frame)
+                if frame["frame"] != index or (
+                    row.get("run_id") and row.get("run_id") != item["run_id"]
+                ):
+                    error = error or f"第 {index} 帧缺失、错序或运行编号不符"
+            if index >= offset:
+                frames.append(frame)
+                events.extend(changes(frame, prev))
+                events.extend(_session_events(frame, row.get("events", [])))
+            prev = frame
             index += 1
         else:
             if item["scenario"] == "imu_freeze" and index != 600:
@@ -478,32 +528,9 @@ def page(root, run, offset=0):
     if item["diagnostic"] and not item["error"]:
         report = document(info)
         details = dict(actual=report.get("actual"), ids=report.get("expected", {}).get("ids"))
-        if item["scenario"] == "bus":
-            ids, actual = details["ids"], details["actual"]
-            if (
-                not isinstance(ids, list)
-                or not ids
-                or not isinstance(actual, list)
-                or len(set(ids)) != len(ids)
-                or not all(isinstance(r, dict) for r in actual)
-                or Counter(r.get("id") for r in actual) != Counter(ids)
-                or not frames
-                or frames[-1].get("read_ids") != ids
-                or not frames[-1].get("feedback")
-                or any(
-                    r.get("candidate_feedback") is not None
-                    and frames[-1]["feedback"].get(r["id"]) != r["candidate_feedback"]
-                    for r in actual
-                )
-                or any(f.get("bus") for f in frames)
-            ):
-                error = error or "指定 ID、总线事务或反馈不完整，本轮无效"
-        elif item["scenario"] == "shadow":
-            count = (details["actual"] or {}).get("frames")
-            if index is None and count is not None and count != offset + len(frames):
-                error = error or "影子帧数与采集摘要不符"
-            if any(f.get("state") != "SHADOW" or f.get("q") is None for f in frames):
-                error = error or "影子回读不完整或运动未明确禁用"
+        total_frames = offset + len(frames) if index is None else None
+        diagnostic_error = _diagnostic_error(item["scenario"], details, frames, total_frames)
+        error = error or diagnostic_error
     recompute = (
         not error
         and item["scenario"] == "imu_freeze"
@@ -522,8 +549,8 @@ def page(root, run, offset=0):
         next=index,
         page_size=PAGE,
         details=details,
-        packets=packets,
-        raw_count=raw_count,
+        packets=packets.preview,
+        raw_count=packets.count,
     )
 
 
