@@ -98,25 +98,19 @@ class Console:
         if self.read_only and op not in READ:
             raise PermissionError("只读会话不能修改档案、访问设备或操控仿真")
         if op.startswith("lab"):
-            try:
-                return self.lab.call(op, params)
-            except PermissionError as exc:
-                if exc.errno is None:
-                    raise
-                raise PermissionError("本地目录不可读写，请检查权限") from exc
-            except OSError as exc:
-                raise ValueError(
-                    "本地读写失败，请检查磁盘空间与目录权限，保留当前编辑后重试"
-                ) from exc
-        if not self.bench.enabled and op in {
-            "units",
-            "profile",
-            "edit",
-            "sign",
-            "bench",
-            "benchprepare",
-        }:
-            raise PermissionError("仿真专用模式禁止访问逐机档案和设备")
+            return self._call_lab(op, params)
+        if op in ("start", "generate"):
+            return self._run_task(op, params)
+        if op in ("units", "profile", "edit", "sign", "bench", "benchprepare"):
+            if not self.bench.enabled:
+                raise PermissionError("仿真专用模式禁止访问逐机档案和设备")
+            if op == "units":
+                return self.profiles.units()
+            if op == "profile":
+                profile = self.profiles.view(**params)
+                self.note("profile", "OK", revision=profile["revision"])
+                return profile
+            return self._run_task(op, params)
         if op == "config":
             return self.config()
         if op == "list":
@@ -149,16 +143,22 @@ class Console:
             return dict(running=self.live.running)
         if op == "command":
             return self.live.command(**params)
-        if op == "units":
-            return self.profiles.units()
-        if op == "profile":
-            profile = self.profiles.view(**params)
-            self.note("profile", "OK", revision=profile["revision"])
-            return profile
         if op == "journal":
             return dict(rows=list(self.journal), error=self.log_error)
-        if op not in ("start", "generate", "edit", "sign", "bench", "benchprepare"):
-            raise ValueError("未知操作")
+        raise ValueError("未知操作")
+
+    def _call_lab(self, op, params):
+        try:
+            return self.lab.call(op, params)
+        except PermissionError as exc:
+            if exc.errno is None:
+                raise
+            raise PermissionError("本地目录不可读写，请检查权限") from exc
+        except OSError as exc:
+            raise ValueError("本地读写失败，请检查磁盘空间与目录权限，保留当前编辑后重试") from exc
+
+    def _run_task(self, op, params):
+        """Serialize local tasks and keep workspace ownership through the audit write."""
         if not self.task.acquire(blocking=False):
             raise ValueError("已有任务执行中，请等待结果")
         fd = None

@@ -457,3 +457,21 @@ def test_pose_bench_and_reflected_axes(hardware, monkeypatch):
             )
     with pytest.raises(ValueError, match="反射"):
         app.call("bench", task="verify", **args)
+
+
+def test_edit_preview_failure_and_commit_audit_separately(tmp_path):
+    app = Console(tmp_path)
+    try:
+        args = dict(unit="test", section="identity", fields={})
+        revision = app.profiles.view("test")["revision"]
+        app.call("edit", expected=revision, **args)
+        assert not app.call("journal")["rows"]
+        with pytest.raises(ValueError):
+            app.call("edit", expected="0" * 64, commit=True, **args)
+        app.call("edit", expected=revision, commit=True, **args)
+        failed, saved = app.call("journal")["rows"]
+        assert (failed["code"], failed["result"]) == ("edit", "FAIL")
+        assert saved["section"] == "identity" and saved["result"] == "OK"
+        assert saved["revision"] == app.profiles.view("test")["revision"]
+    finally:
+        app.close()
