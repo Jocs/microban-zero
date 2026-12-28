@@ -3,7 +3,7 @@
 import time
 from statistics import mean
 
-from mb.console.files import local
+from mb.files import local
 from mb.policy import digest
 from mb.sim import load_model
 from training.task import Velocity

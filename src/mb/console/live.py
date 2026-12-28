@@ -8,6 +8,7 @@ import time
 from collections import deque
 
 from mb.control import ZERO, Controller, request
+from mb.locking import exclusive
 from mb.records import JsonLog, metadata, save
 
 from .files import local
@@ -212,8 +213,6 @@ class Simulation:
         return bool(self.worker and self.worker.is_alive() and not self.stop.is_set())
 
     def start(self):
-        from .lab import exclusive
-
         with self.lock:
             if self.worker and self.worker.is_alive():
                 if self.running:

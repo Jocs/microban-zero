@@ -7,7 +7,7 @@ from zipfile import ZIP_STORED, BadZipFile, ZipFile
 
 import numpy as np
 
-from mb.console.files import local
+from mb.files import local
 from mb.joints import NAMES
 from mb.policy import CONTRACT, digest, physics_identity
 from training.ppo import save_actor

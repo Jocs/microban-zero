@@ -1,14 +1,13 @@
 """Versioned per-robot drafts. Only the existing calibration audit can approve a scope."""
 
 import json
-import os
 import re
-import tempfile
 import threading
 from copy import deepcopy
 from hashlib import sha256
 
 from mb.diagnostics import calibration, hat
+from mb.files import replace_bytes
 from mb.joints import JOINTS, NAMES
 
 from .files import document, listed, local
@@ -34,17 +33,7 @@ REVISION = r"[a-f0-9]{64}"
 
 
 def atomic(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-        try:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-            stream.close()
-            os.replace(stream.name, path)
-        finally:
-            if os.path.exists(stream.name):
-                os.unlink(stream.name)
+    replace_bytes(path, data)
 
 
 def encode(record):

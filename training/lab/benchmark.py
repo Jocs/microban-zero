@@ -8,7 +8,7 @@ from statistics import median
 
 import numpy as np
 
-from mb.console.files import local
+from mb.files import local
 from training.ppo import PPO
 
 from .environment import platform_info

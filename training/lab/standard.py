@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 
 from mb.console import evidence
-from mb.console.files import local
+from mb.files import local
 from mb.joints import JOINTS, NAMES
 from mb.policy import digest
 from mb.trials import TRIALS

@@ -21,14 +21,15 @@ from pathlib import Path
 
 from mb.demo import demo
 from mb.diagnostics.calibration import SCOPES
+from mb.files import decode, encode
 from mb.joints import JOINTS, ROOT
-from training.lab.storage import decode
+from mb.locking import exclusive
 
 from . import evidence, history
 from .bench import Bench, doctor
 from .files import local
 from .geometry import geometry
-from .lab import PUBLIC, Lab, exclusive
+from .lab import PUBLIC, Lab
 from .live import Simulation
 from .profiles import POSES, Profiles
 
@@ -209,7 +210,7 @@ class Console:
 
 
 def serialize(value):
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+    return encode(value)
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -11,7 +11,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from mb.console.files import local
+from mb.files import local
 from mb.joints import ROOT
 from mb.policy import digest
 from mb.sim import load_model

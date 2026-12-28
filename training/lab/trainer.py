@@ -4,7 +4,7 @@ import shutil
 import time
 from collections import Counter, deque
 
-from mb.console.files import local
+from mb.files import local
 from training.ppo import PPO
 
 from . import checkpoints, state

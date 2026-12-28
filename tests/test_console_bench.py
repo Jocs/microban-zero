@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 from contextlib import nullcontext, redirect_stderr, redirect_stdout
 
 import numpy as np
@@ -41,7 +42,7 @@ def test_console_scope_parity_and_atomic_revisions(tmp_path, monkeypatch):
         app.call("edit", **args, commit=True)
     args.update(expected=saved["revision"], fields={"fixture_tick": 2113}, review=False)
     original = path.read_bytes()
-    replace = profiles.os.replace
+    replace = os.replace
 
     def fail_if_draft(src, dst):
         if dst == path:
@@ -49,7 +50,7 @@ def test_console_scope_parity_and_atomic_revisions(tmp_path, monkeypatch):
         replace(src, dst)
 
     with monkeypatch.context() as m:
-        m.setattr(profiles.os, "replace", fail_if_draft)
+        m.setattr(os, "replace", fail_if_draft)
         with pytest.raises(OSError, match="disk full"):
             app.call("edit", **args, commit=True)
     assert path.read_bytes() == original

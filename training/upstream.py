@@ -82,7 +82,7 @@ def verify_tree(src, sha, folder, *, python_only=False):
         meta, path = row.split("\t")
         if python_only and not path.endswith(".py"):
             continue
-        from mb.console.files import local
+        from mb.files import local
 
         asset = local(src, path)
         if not asset.is_file() or asset.stat().st_size > 32_000_000:

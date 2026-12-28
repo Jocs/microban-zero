@@ -1,20 +1,16 @@
 """File boundaries for lab jobs. Only server-issued IDs enter this namespace."""
 
-import fcntl
 import gzip
 import io
-import json
 import math
-import os
 import re
-import tempfile
 import time
 import zlib
-from contextlib import contextmanager
 from hashlib import sha256
-from pathlib import Path
 
-from mb.console.files import finite, local, unique
+from mb.files import decode, encode, local, replace_bytes
+from mb.locking import acquire as acquire
+from mb.locking import locked as locked
 from mb.policy import digest
 
 MAX_TRAJECTORY = 16 * 1024 * 1024
@@ -31,17 +27,6 @@ def integer(value, low, high, name):
     if type(value) is not int or not low <= value <= high:
         raise ValueError(f"{name}须为 {low}–{high} 的整数")
     return value
-
-
-def encode(value):
-    return json.dumps(value, allow_nan=False, ensure_ascii=False, separators=(",", ":")).encode()
-
-
-def decode(data):
-    try:
-        return json.loads(data, parse_constant=finite, parse_float=finite, object_pairs_hook=unique)
-    except (json.JSONDecodeError, UnicodeError, RecursionError) as exc:
-        raise ValueError("JSON 格式错误，请检查编码、字段和括号") from exc
 
 
 def read_bytes(path, limit):
@@ -64,42 +49,11 @@ def read(path, limit=2_000_000):
 def atomic(path, data, *, sync=True):
     if path.is_symlink():
         raise ValueError("禁止访问符号链接")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-        try:
-            stream.write(data)
-            if sync:
-                stream.flush()
-                os.fsync(stream.fileno())
-            stream.close()
-            os.replace(stream.name, path)
-        finally:
-            Path(stream.name).unlink(missing_ok=True)
+    replace_bytes(path, data, sync=sync)
 
 
 def write(path, value, *, sync=True):
     atomic(path, encode(value), sync=sync)
-
-
-def acquire(path, blocking=False):
-    """Hold the descriptor for the lifetime of the operation, including live control."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
-        return fd
-    except BaseException:
-        os.close(fd)
-        raise
-
-
-@contextmanager
-def locked(path, blocking=False):
-    fd = acquire(path, blocking)
-    try:
-        yield
-    finally:
-        os.close(fd)
 
 
 def write_episode(folder, result, frames):

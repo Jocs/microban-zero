@@ -10,7 +10,7 @@ from hashlib import sha256
 import mujoco as mj
 import numpy as np
 
-from mb.console.files import local
+from mb.files import local
 from mb.joints import NAMES, ROOT, WALK
 from training import upstream
 

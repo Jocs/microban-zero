@@ -12,6 +12,7 @@ from hashlib import sha256
 
 from mb.assets import verify_cad
 from mb.joints import ROOT
+from mb.locking import exclusive, locked, workspace_lock
 from mb.policy import digest, physics_identity
 from training.lab import environment, state
 from training.lab.clips import Library, checked, template, validate_import
@@ -28,14 +29,12 @@ from training.lab.spec import (
 )
 from training.lab.storage import (
     TERMINAL,
-    acquire,
     atomic,
     decode,
     episode,
     episode_file,
     identifier,
     integer,
-    locked,
     read,
     receipt,
     write,
@@ -53,17 +52,6 @@ THREADS = (
     "VECLIB_MAXIMUM_THREADS",
     "NUMEXPR_NUM_THREADS",
 )
-
-
-def workspace_lock(root):
-    return local(root, "runs", ".mb-work.lock")
-
-
-def exclusive(root):
-    try:
-        return acquire(workspace_lock(root))
-    except BlockingIOError as exc:
-        raise ValueError("已有任务执行中，请先结束训练、实时仿真或台架操作") from exc
 
 
 def compact(row):

@@ -7,7 +7,7 @@ from hashlib import sha256
 
 import numpy as np
 
-from mb.console.files import local
+from mb.files import local
 from mb.joints import JOINTS, LOWER, NAMES, RATE, ROOT, UPPER
 from mb.policy import digest, physics_identity
 

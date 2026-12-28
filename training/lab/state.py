@@ -2,7 +2,7 @@
 
 import time
 
-from mb.console.files import local
+from mb.files import local
 
 from .spec import TRAIN
 from .storage import TERMINAL, identifier, integer, locked, read, write
