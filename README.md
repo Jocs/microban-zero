@@ -136,6 +136,7 @@ make sweep ARGS="--fetch --feedback runs/free/ticks.jsonl"
 
 | 方向 | 从这里开始 |
 |---|---|
+| 软件维护 | [代码边界与回归测试](docs/architecture.md) · [中控台开发](docs/console.md#3-操作者从哪里开始) |
 | 板端诊断与逐机标定 | [C1 选型依据](docs/fanhao.md) · [只读诊断](docs/diagnostics.md) · [分段标定](docs/diagnostics.md#只读舵机与分段标定)。`./mb doctor` 默认仅检查软件和系统信息。 |
 | 控制与仿真 | [关节表](configs/joints.json) · [控制器](src/mb/control.py) · [策略接口](src/mb/policy.py)。步态策略采用 63 维输入、18 维输出，头部 ID 51 独立保持。 |
 | 训练与部署 | [训练及 ONNX 导出](docs/training.md) · [实机验收目标](docs/progress.md#m3-板端部署与整机验收)。`make train-smoke` 可在 CPU 上检查任务。`make export` 未指定检查点时生成测试网络。 |
