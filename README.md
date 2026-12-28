@@ -101,7 +101,7 @@ Mac 可用 `open runs/free/report.html`，Linux 桌面可用 `xdg-open runs/free
 |---|---:|---|
 | [飞特 HD-1910-C001](docs/servo.md) | 19 颗 | 每腿 6 轴、每臂 3 轴、头部 1 轴。先量壳孔、双盘间距、螺钉凸高和出线空间。 |
 | [Radxa ZERO 3W](docs/cad-torso.md) | 1 块 | 1 GB、已焊 40 针排针，另备 64 GB TF 卡。与 HAT 一起竖装在前胸，复核排针插合和板间净空。 |
-| [Pollen RPI Robot HAT C1](docs/hat.md) | 1 块 | 确认 `ASE01187-C1` 丝印、U11 实贴 BMI088、R33 贴装和 J14 转接线。暂不另购 IMU。D1 使用不同芯片。 |
+| [Pollen RPI Robot HAT C1](docs/hat.md) | 1 块 | 确认 `ASE01187-C1` 丝印、U11 实贴 BMI088、R33 贴装和 J14 转接线。暂不另购 IMU。D1 使用不同芯片。先测 fanhao 到货板，瑞莎 RA053 X1.1 到货后再按[备选板核验计划](docs/hat.md#ra053)对比。 |
 | [3D 打印结构件](hardware/print/README.md) | 40 件 | 另附 3 个量规。紧固件长度、垫片和支撑配合待实测。 |
 | [供电与保护](docs/hardware.md#接线核查表) | 1 套 | 台架先用限流电源。整机计划使用受保护的 2S 电池、稳压逻辑电源、独立动力分支和硬件急停。 |
 

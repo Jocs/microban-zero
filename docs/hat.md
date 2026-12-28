@@ -1,4 +1,8 @@
-# Pollen C1 板载 IMU 核验
+# HAT 选型与板载 IMU 核验
+
+**先测 fanhao 到货板，瑞莎 RA053 X1.1 到货后再对比。** 按[选型记录](fanhao.md)核对实物。fanhao 是采购来源，首台复刻机使用的 C1、采购表和三维接线图不能证明本批板型。断电拍摄正反面、丝印和 IMU 顶标，核对当批 BOM、排针和舵机线序。确认是 C1 后按下文采证。其他版本须按各自资料核验，未知板型暂停上电测试。
+
+## 基准板 Pollen C1
 
 首选 **Pollen RPI Robot HAT C1**，锁定 [88d51fa 的生产文件](https://github.com/pollen-robotics/elec_RPI_Robot_HAT/tree/88d51faf7f5fcc845d2e3b42d4f05ebb98b963b9/production)（Apache-2.0）。[fanhao375 的硬件说明](https://github.com/fanhao375/microduck-replica/blob/f5580d52964ac5ea716a5486422b6d19205a75d1/docs/硬件入门.md#L393)引用这一版原理图，[BOM](https://github.com/fanhao375/microduck-replica/blob/f5580d52964ac5ea716a5486422b6d19205a75d1/BOM.md#L115-L149)列出 U11 BMI088。鸭子的软件未使用这颗 IMU。本机改为胸腔刚性安装，独立测量传感器方向、采样延迟与噪声。当前没有本机上电或 19 轴实测结果。
 
@@ -41,6 +45,20 @@ shasum -a 256 local/hat/bom.csv
 ```
 
 `identify` 单独给完整板卡记录只校验附件，显示 `NOT_RUN`。采证只读 0x19 和 0x68 的 0x00，应分别为 0x1E、0x0F（手册第 26、37 页）。任一 NACK 或值不符均保存实际结果并返回非零。不扫描、不自动切换。`MATCH` 仅表示逐板记录与双读一致。软件不能鉴别照片内容、签名或厂方文件真伪。换板、改线或换系统后重新采证、标定。旧记录缺少丝印和排针信息，须按新模板重新记录。
+
+<a id="ra053"></a>
+## 备选板瑞莎 RA053 X1.1
+
+待到货。以下依据用户提供的 [ra053_x1.1.pdf](../hardware/schematics/ra053_x1.1.pdf) 第 1–2 页。文件名标 X1.1，图框 REV 标 X10，需核实实物修订版。当前 CAD 和默认标定仍按 C1，采证工具尚不支持 RA053 的 U6，不能套用 C1 的 U11 记录。
+
+| 项目 | 到货后核验 |
+| --- | --- |
+| 躯干 IMU | 核对 U6 实贴 BMI088、I²C3 物理 3/5 脚及地址 0x19、0x68。胸腔刚性安装后重新标定方向，沿用板载 IMU 方案，无需按鸭子流程轮询 ID 200。 |
+| 舵机通信 | 按[ZERO 3W 引脚表](https://docs.radxa.com/zero/zero3/hardware-design/hardware-interface)核对 UART5 M1 的 32 脚 TX、33 脚 RX 和实际设备节点（预期 `/dev/ttyS5`）。图中 U5 的 B 输入只画到 TP8，先向厂商核实量产板如何保证确定电平。 |
+| 线序与供电 | 图示 J13/J14 的 1、2、3 脚依次为 DATA、VX5V、GND，与 C1 的 1、3 脚相反。断电量通断，核实 VX5V 输入范围及 5 V 负载能力。19 轴动力独立配电。 |
+| 安装 | 索取对应版本 STEP 或量测孔位、板间净高、插座朝向及线束净空，再判断能否沿用胸腔支架。 |
+
+两块板分别保存证据。按各自板型完成核验后，保持运动禁用，先只读单颗舵机，再按 2、6、12、19 轴记录回包超时、丢包和周期耗时。板载 IMU 初始化须单独确认，比较有效新样本频率和样本年龄。15 轴示例不能证明 19 轴通过。
 
 ## 显式备选 JoyandAI v1.6
 
