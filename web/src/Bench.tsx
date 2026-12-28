@@ -139,6 +139,7 @@ export function BenchTools() {
     setProfile(next)
     notify(next.saved ? '已打开本机草稿' : '已打开模板，保存时创建草稿')
   }
+  if (config.lab) return <Tag>仿真训练模式</Tag>
   if (config.read_only) return <Tag>只读</Tag>
   return (
     <>
@@ -964,7 +965,7 @@ export function Bench() {
   const { config, profile, setProfile } = useStation()
   const [error, setError] = useState('')
   useEffect(() => {
-    if (profile || config.read_only) return
+    if (profile || config.read_only || config.lab) return
     const controller = new AbortController()
     api<Profile>('profile', { unit: 'robot-01' }, { signal: controller.signal })
       .then((record) => setProfile((old) => old ?? record))
@@ -972,7 +973,9 @@ export function Bench() {
         if (!controller.signal.aborted) setError(message(e))
       })
     return () => controller.abort()
-  }, [profile, setProfile, config.read_only])
+  }, [profile, setProfile, config.read_only, config.lab])
+  if (config.lab)
+    return <div className="notice">训练模式不读取或修改逐机档案。结束训练后请使用 make console。</div>
   if (config.read_only) return <div className="notice">只读模式不读取或修改逐机档案。</div>
   return profile ? (
     <Editor key={profile.unit} p={profile} />

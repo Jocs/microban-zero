@@ -20,6 +20,7 @@ import { useStation } from './station'
 import { Button, Facts, Panel, Tag, useFeedback } from './ui'
 import { Viewer } from './viewer/Viewer'
 import { JointTrend } from './Monitor'
+import { useLab } from './lab/context'
 import { LiveEvents } from './Logs'
 
 export function ControlTools() {
@@ -62,6 +63,7 @@ const pad = [
 ] as const
 export function Control() {
   const { config, live, owner, online, frame: f, receipt, failed, held } = useStation()
+  const { active } = useLab()
   const { show } = useFeedback()
   const ok = owner && online,
     armed = !!f?.enabled
@@ -69,19 +71,21 @@ export function Control() {
   const other = !owner && live?.busy
   const explanation = config.read_only
     ? '只读服务不能启动或操控仿真。'
-    : !live
-      ? '启动固定基座 MuJoCo 后，先申请控制，再单独使能。MOCK 仅验证动作请求和保护逻辑。'
-      : !online
-        ? '状态未知，已停止续发动作。'
-        : other
-          ? '当前只读。等待已有控制方释放或完成停步。'
-          : !ok
-            ? '取得控制权后仍需单独使能。放弃控制会停步并禁用仿真执行器。'
-            : f?.state === 'FAULT'
-              ? '故障已锁定，请核对下方首因。'
-              : armed
-                ? '仅操控固定基座仿真。MOCK 不提供已验收的行走能力。'
-                : '已接管，等待使能。'
+    : active && !live
+      ? '训练台有任务运行。请先停止任务并等待保存完成，再启动实时仿真。'
+      : !live
+        ? '启动固定基座 MuJoCo 后，先申请控制，再单独使能。MOCK 仅验证动作请求和保护逻辑。'
+        : !online
+          ? '状态未知，已停止续发动作。'
+          : other
+            ? '当前只读。等待已有控制方释放或完成停步。'
+            : !ok
+              ? '取得控制权后仍需单独使能。放弃控制会停步并禁用仿真执行器。'
+              : f?.state === 'FAULT'
+                ? '故障已锁定，请核对下方首因。'
+                : armed
+                  ? '仅操控固定基座仿真。MOCK 不提供已验收的行走能力。'
+                  : '已接管，等待使能。'
   async function confirm(action: 'disarm' | 'reset') {
     sim.end()
     const disarm = action === 'disarm'
@@ -153,7 +157,7 @@ export function Control() {
                   className="primary"
                   icon={Play}
                   onClick={sim.start}
-                  disabled={config.read_only}
+                  disabled={config.read_only || !!active}
                 >
                   {config.running ? '查看已有仿真' : '启动仿真'}
                 </Button>

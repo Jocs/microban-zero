@@ -50,9 +50,10 @@ function useStationState(initial: Config) {
   const simulation = useSimulator()
   const { live } = simulation
   useEffect(() => {
-    if (live || config.read_only || !['control', 'bench'].includes(page)) return
+    if (live || config.read_only || !['control', 'bench', 'lab'].includes(page)) return
     let disposed = false
     async function check() {
+      if (document.hidden) return
       try {
         const { running } = await api<{ running: boolean }>('status')
         if (!disposed) setConfig((c) => (c.running === running ? c : { ...c, running }))
@@ -127,15 +128,23 @@ function useStationState(initial: Config) {
     [refreshList, openRun],
   )
   useEffect(() => {
+    if (!browsing || ref.current) return
     const preferred =
       initial.runs.find((r) => r.name === 'free') ||
       initial.runs.find((r) => r.name === 'demo') ||
       initial.runs[0]
     if (preferred) openRun(preferred.id)
-  }, [openRun, initial])
+  }, [openRun, initial, browsing])
   useEffect(() => {
     function navigate() {
       const next = currentPage()
+      if (next === 'lab' && sim.snapshot().live) {
+        history.replaceState(null, '', '#control')
+        setPage('control')
+        sim.navigate('control')
+        notify('请先在操控页结束实时仿真并释放控制权，再进入训练。', true)
+        return
+      }
       sim.navigate(next)
       setPlaying(false)
       setPage(next)
@@ -145,7 +154,7 @@ function useStationState(initial: Config) {
     navigate()
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
-  }, [])
+  }, [notify])
   useEffect(() => {
     if (!playing || !browsing) return
     let handle = 0,

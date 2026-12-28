@@ -1,5 +1,11 @@
-export type Page = 'overview' | 'bench' | 'control' | 'logs'
-export const titles = { overview: '机器人总览', bench: '台架与标定', control: '仿真操控', logs: '日志与回放' }
+export type Page = 'overview' | 'bench' | 'control' | 'logs' | 'lab'
+export const titles = {
+  overview: '机器人总览',
+  bench: '台架与标定',
+  control: '仿真操控',
+  logs: '日志与回放',
+  lab: '训练',
+}
 export const scopeNames = { left_ankle: '左踝', left_leg: '左腿', legs: '双腿', all: '整机' }
 export type Scope = keyof typeof scopeNames
 export const scopes = Object.keys(scopeNames) as Scope[]
@@ -30,6 +36,7 @@ export interface Config {
   runs: Run[]
   scopes: Record<Scope, number[]>
   poses: string[]
+  lab: boolean
   read_only: boolean
   bench: boolean
   units: string[]

@@ -7,6 +7,7 @@ import {
   Gamepad2,
   HeartPulse,
   Layers,
+  Dumbbell,
   LayoutGrid,
   LockKeyhole,
   OctagonX,
@@ -25,136 +26,29 @@ import {
   titles,
   type Config,
   type Evidence,
-  type Matrix,
   type Page,
 } from './core'
 import { Button, Facts, FeedbackProvider, Raw, Tag, useFeedback } from './ui'
 import { Station, useStation } from './station'
 import { Bench, BenchTools } from './Bench'
+import { EvidenceView } from './Evidence'
 import { Control, ControlTools } from './Control'
 import { Downloads, Highlights, Logs, RunMenu, hints, LiveEvents } from './Logs'
 import { Health, JointTable, JointTrend, Timing } from './Monitor'
 import { Viewer } from './viewer/Viewer'
 import { sim } from './simulation'
 import './index.css'
+import { Lab, LabTools } from './lab/Lab'
+import { LabProvider, LabStrip, ActiveJob } from './lab/context'
+import './lab/lab.css'
 
 const nav = [
   ['overview', '总览', LayoutGrid],
   ['bench', '台架与标定', SlidersHorizontal],
   ['control', '操控', Gamepad2],
+  ['lab', '训练', Dumbbell],
   ['logs', '日志与回放', ScrollText],
 ] as const
-const checkNames: Record<string, string> = {
-  distance: '前进距离',
-  left: '左转',
-  right: '右转',
-  stand: '站立',
-  stop: '停步',
-  upright: '直立',
-  no_collision: '碰撞',
-  no_limit: '限位',
-  controller: '控制器',
-}
-function MatrixResult({ m }: { m: Matrix }) {
-  const failures = m.cases.filter((c) =>
-    m.short ? !c.complete || c.fault || c.failed.some((k) => k !== 'complete') : !c.passed,
-  )
-  const count = m.short ? m.completed : m.passed
-  const ok = m.short ? m.cycle_checks : m.passed === m.total
-  return (
-    <article>
-      <strong>
-        {m.kind} · {m.short ? '短测' : '完整动作矩阵'}
-      </strong>
-      <Tag tone={ok ? 'good' : 'bad'}>
-        {count}/{m.total} · {m.short ? '完成' : '通过'}
-      </Tag>
-      <p>
-        模型 {m.hash.slice(0, 12)} · 中止 {m.attempted - m.completed} 组 · 未跑 {m.total - m.attempted} 组
-      </p>
-      <p>
-        {m.short
-          ? '仅检查仿真流程，不评定步态。'
-          : m.eligible
-            ? '仿真验收达标，实机仍需独立核验。'
-            : '未放行。'}
-      </p>
-      <small>{m.name}</small>
-      {failures.length > 0 && (
-        <details>
-          <summary>失败用例 · {failures.length}</summary>
-          {failures.map((c, i) => (
-            <p key={i}>
-              种子 {c.seed} · 延迟 {c.delay} 帧 · 回差 {c.backlash} rad ·{' '}
-              {c.fault || c.failed.map((k) => checkNames[k] || k).join(' / ')}
-              {c.limits.length > 0 ? ' · ' + c.limits.join(' / ') : ''}
-              {!c.complete ? ' · 仅运行 ' + c.frames + ' 帧' : ''}
-              {!m.short ? ' · 起步与前进 ' + fmt(c.walk_m, 4, ' m') : ''}
-            </p>
-          ))}
-        </details>
-      )}
-    </article>
-  )
-}
-function EvidenceView({ data: r }: { data: Evidence }) {
-  const matrices = r.matrices.filter((m) => !m.error)
-  const policies = r.policies.filter((p) => !p.error)
-  const zero = r.zero.filter((z) => !z.error)
-  const invalid = [...r.policies, ...r.matrices, ...r.zero].filter((m) => m.error)
-  return (
-    <>
-      <p>兼容性、导出一致性、独立动作验收分别判定。实机运动未开放。</p>
-      {r.error}
-      <h3>独立仿真</h3>
-      {matrices.length ? (
-        matrices.map((m) => <MatrixResult key={m.name} m={m} />)
-      ) : (
-        <p className="empty">未找到匹配的验收矩阵</p>
-      )}
-      <h3>独立零速测试</h3>
-      {zero.length ? (
-        zero.map((z) => (
-          <article key={z.name}>
-            <strong>PPO · {z.hash.slice(0, 12)}</strong>
-            <Tag tone={z.passed ? 'good' : 'bad'}>{z.passed ? '通过' : '未通过'}</Tag>
-            <p>
-              调用 {z.calls.toLocaleString('zh-CN')} 次 · 水平漂移 {fmt(z.drift_m * 1000, 3, ' mm')}
-            </p>
-            <small>{z.name}</small>
-          </article>
-        ))
-      ) : (
-        <p className="empty">没有匹配的零速记录</p>
-      )}
-      <h3>ONNX 导出一致性</h3>
-      {policies.length ? (
-        policies.map((p) => (
-          <article key={p.id}>
-            <strong>
-              {p.kind} · {p.hash.slice(0, 12)}
-            </strong>
-            <Tag>{p.shadow_candidate ? 'PPO 一致' : '仅限仿真'}</Tag>
-            <p>
-              {p.schema} · {p.count} 组 · 最大误差 {p.max_error} · 训练器误差 {p.torch_error ?? '—'}
-            </p>
-            <Raw value={p} title="查看清单" />
-          </article>
-        ))
-      ) : (
-        <p className="empty">没有兼容策略</p>
-      )}
-      <h3>台架证据</h3>
-      {r.bench.length ? (
-        r.bench.map((b) => <Raw key={b.name} value={b} title={b.name} />)
-      ) : (
-        <p className="empty">未提供台架汇总报告</p>
-      )}
-      {invalid.length > 0 && <Raw value={invalid} title={`不兼容或缺少证据 · ${invalid.length} 项`} />}
-      <Raw value={r.identity} title="当前模型与资产摘要" />
-    </>
-  )
-}
 type Doctor = {
   issues: string[]
   system: string
@@ -212,6 +106,7 @@ function useChecks() {
 }
 function Generate({ tools }: { tools: ReturnType<typeof useGeneration> }) {
   const { generate, config, live, task } = tools
+  if (location.hash === '#lab') return <p>训练页仅运行离线仿真。</p>
   if (config.read_only) return <p>只读模式。用 make demo 或 make simulate 生成记录后刷新。</p>
   if (live) return <p>结束仿真后可创建新的离线演示。</p>
   return (
@@ -255,6 +150,11 @@ function Help({ tools }: { tools: ReturnType<typeof useGeneration> }) {
       <p>
         先结束实时仿真，按实物创建档案。所有资料保存在本机。板卡附件与各组姿态要求见
         docs/diagnostics.md。实机运动未开放。
+      </p>
+      <h3>本地训练</h3>
+      <p>
+        用 make lab
+        开启仿真训练。可以先在动作编辑中打开浅蹲示例，再试跑或训练。采样带有探索噪声，策略评估在独立仿真中关闭探索。空格仅暂停画面，训练需要单独暂停或停止。
       </p>
       <h3>创建新记录</h3>
       <Generate tools={tools} />
@@ -386,44 +286,51 @@ function Header() {
         </div>
       </div>
       <div id="status">
-        <div className="wrap bar" id="strip">
-          <div className="bar" id="strip-inner">
-            <div className="bar source-info">
-              <Radio size={17} />
-              <strong>{current}</strong>
-              <span className="max-w-[26vw] truncate" title={what}>
-                {what}
-              </span>
-              {policy && <span>策略 {policy}</span>}
-              <span>{axes}</span>
-              {stamp && <code>#{stamp}</code>}
+        {page === 'lab' ? (
+          <LabStrip />
+        ) : (
+          <>
+            <ActiveJob />
+            <div className="wrap bar" id="strip">
+              <div className="bar" id="strip-inner">
+                <div className="bar source-info">
+                  <Radio size={17} />
+                  <strong>{current}</strong>
+                  <span className="max-w-[26vw] truncate" title={what}>
+                    {what}
+                  </span>
+                  {policy && <span>策略 {policy}</span>}
+                  <span>{axes}</span>
+                  {stamp && <code>#{stamp}</code>}
+                </div>
+                <div className="bar state-info">
+                  {clock && <span>{clock}</span>}
+                  {f && <b>{live && !online ? '未知' : f.state}</b>}
+                  <span>{who}</span>
+                  <span>扭矩未知</span>
+                  <Button className="quiet" id="block" onClick={block}>
+                    {blocked ? (
+                      <>
+                        <TriangleAlert size={14} />
+                        {hints[blocked]?.[0] || blocked}
+                      </>
+                    ) : (
+                      <>
+                        <LockKeyhole size={14} />
+                        实机未使能
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
+              {live && owner && (
+                <Button id="global-stop" className="danger small" icon={OctagonX} onClick={sim.stop}>
+                  停步
+                </Button>
+              )}
             </div>
-            <div className="bar state-info">
-              {clock && <span>{clock}</span>}
-              {f && <b>{live && !online ? '未知' : f.state}</b>}
-              <span>{who}</span>
-              <span>扭矩未知</span>
-              <Button className="quiet" id="block" onClick={block}>
-                {blocked ? (
-                  <>
-                    <TriangleAlert size={14} />
-                    {hints[blocked]?.[0] || blocked}
-                  </>
-                ) : (
-                  <>
-                    <LockKeyhole size={14} />
-                    实机未使能
-                  </>
-                )}
-              </Button>
-            </div>
-          </div>
-          {live && owner && (
-            <Button id="global-stop" className="danger small" icon={OctagonX} onClick={sim.stop}>
-              停步
-            </Button>
-          )}
-        </div>
+          </>
+        )}
       </div>
     </header>
   )
@@ -551,6 +458,7 @@ const views: Record<Page, [React.ComponentType, React.ComponentType]> = {
   logs: [Downloads, Logs],
   control: [ControlTools, Control],
   bench: [BenchTools, Bench],
+  lab: [LabTools, Lab],
 }
 function App() {
   const { page } = useStation()
@@ -579,7 +487,9 @@ connect()
     root.render(
       <FeedbackProvider>
         <Station initial={initial}>
-          <App />
+          <LabProvider>
+            <App />
+          </LabProvider>
         </Station>
       </FeedbackProvider>,
     ),

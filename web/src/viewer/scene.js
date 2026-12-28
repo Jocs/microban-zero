@@ -1,35 +1,7 @@
 // CAD link transforms use the same torso-zero origins, hinge axes and order as mb.assembly.
 import { label } from '../core'
 
-const add = (a, b) => a.map((x, i) => x + b[i])
-const sub = (a, b) => a.map((x, i) => x - b[i])
-const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0)
-const cross = ([a, b, c], [d, e, f]) => [b * f - c * e, c * d - a * f, a * e - b * d]
-const apply = (r, v) => r.map((row) => dot(row, v))
-const transpose = (r) => r.map((_, i) => r.map((row) => row[i]))
-const mul = (a, b) => a.map((row) => apply(transpose(b), row))
-const identity = [
-  [1, 0, 0],
-  [0, 1, 0],
-  [0, 0, 1],
-]
-function rotation([x, y, z], a) {
-  const s = Math.sin(a),
-    c = Math.cos(a),
-    t = 1 - c
-  return [
-    [t * x * x + c, t * x * y - s * z, t * x * z + s * y],
-    [t * x * y + s * z, t * y * y + c, t * y * z - s * x],
-    [t * x * z - s * y, t * y * z + s * x, t * z * z + c],
-  ]
-}
-function attitude(g) {
-  if (!g || g.length !== 3 || !g.every(Number.isFinite)) return identity
-  // The measured gravity direction constrains roll and pitch only.
-  const [x, y, z] = g
-  return mul(rotation([0, 1, 0], Math.atan2(x, Math.hypot(y, z))), rotation([1, 0, 0], Math.atan2(-y, -z)))
-}
-
+import { apply, cross, mul, sub, transpose, transform } from './kinematics.js'
 import { renderer } from './mesh.js'
 
 let asset
@@ -39,10 +11,16 @@ async function fetchMesh() {
   return response.arrayBuffer()
 }
 
-export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onStatus) {
+/** @param {{moved:(a:number[])=>void,skeleton?:object[]}|null} [options] */
+export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onStatus, options = null) {
   let active = 0,
     worker,
     disposed = false
+  function painted(frame) {
+    if (!frame || disposed) return
+    canvas.dataset.sampleTime = String(frame.time)
+    canvas.dataset.sampleSeq = String(frame.seq)
+  }
   // Keep SwiftShader / slow GPUs off the input thread. When busy, retain only the newest pose.
   function prepareMesh(canvas, bytes) {
     if (!window.OffscreenCanvas || !window.Worker || !canvas.transferControlToOffscreen) {
@@ -71,6 +49,7 @@ export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onSt
       }
       const { index } = e.data
       onStatus('cad')
+      painted(e.data.frame)
       if (index >= 0 && index < 19) onSelect(index)
       busy = false
       if (click) {
@@ -87,6 +66,7 @@ export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onSt
       const data = {
         rows: rows.map(({ r, loc, start, count, index }) => ({ r, loc, start, count, index })),
         factor,
+        frame: world?.sample,
         hit,
         selected: active,
         ratio,
@@ -111,6 +91,9 @@ export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onSt
     mesh,
     angles = null,
     gravity = null,
+    world = null,
+    focus = [0, 0, 0],
+    scale = 1,
     view,
     pending = 0,
     cameraDrawn = ''
@@ -146,16 +129,32 @@ export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onSt
     c.arc(x, y, r, 0, 2 * Math.PI)
     c.fill()
   }
+  const cameraPoint = (p) => apply(view, sub(p, focus)).map((n) => n * scale)
   function floor(z) {
-    // World-space perspective grid and the reference turntable. No position tracking.
-    const key = [width, height, orbit, elevation, factor, z.toFixed(3)].join('/')
+    const key = [width, height, orbit, elevation, factor, z.toFixed(3), ...focus, scale].join('/')
     if (cameraDrawn === key) return
     cameraDrawn = key
     const c = ctx('#floor')
-    const p = (x, y) => project(apply(view, [x, y, z]))
+    const p = (x, y) => project(cameraPoint([x, y, z]))
     const grid = c.createLinearGradient(0, height * 0.28, 0, height)
     grid.addColorStop(0, '#aaaade00')
     grid.addColorStop(1, '#b3bade43')
+    if (world) {
+      const step = scale < 0.4 ? 0.1 : 0.05
+      const x0 = Math.round(focus[0] / step) * step
+      const y0 = Math.round(focus[1] / step) * step
+      const n = Math.ceil(0.58 / (step * scale))
+      for (let i = -n; i <= n; i++) {
+        const x = x0 + i * step,
+          y = y0 + i * step
+        line(c, p(x, y0 - n * step), p(x, y0 + n * step), grid, 1)
+        line(c, p(x0 - n * step, y), p(x0 + n * step, y), grid, 1)
+      }
+      circle(c, ...p(0, 0), 5, '#ffd23f')
+      c.font = 'bold 11px system-ui'
+      c.fillText('起点', p(0, 0)[0] - 12, p(0, 0)[1] + 19)
+      return
+    }
     for (let i = -24; i <= 24; i++) {
       const x = i * 0.026
       line(c, p(x, -0.625), p(x, 0.625), grid, 0.75)
@@ -182,6 +181,32 @@ export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onSt
     c.strokeStyle = '#ffd23fac'
     c.lineWidth = 1.1
     c.stroke()
+  }
+  function trace(c) {
+    const point = (x, y) => project(cameraPoint([x, y, 0]))
+    c.beginPath()
+    for (const pos of world.path || []) {
+      if (pos) c.lineTo(...point(...pos))
+      else c.moveTo(...point(...world.root_xyz_m))
+    }
+    c.strokeStyle = '#ffd23f'
+    c.lineWidth = 2
+    c.stroke()
+    const [x, y] = world.root_xyz_m
+    const [u, v] = point(x, y)
+    const yaw = Math.atan2(links[0].turn[1][0], links[0].turn[0][0])
+    function arrow(a, length, color, dashed) {
+      const [r, s] = point(x + length * Math.cos(a), y + length * Math.sin(a))
+      const b = Math.atan2(s - v, r - u)
+      if (dashed) c.setLineDash([5, 4])
+      line(c, [u, v], [r, s], color, 2)
+      c.setLineDash([])
+      for (const d of [-0.52, 0.52])
+        line(c, [r, s], [r - 8 * Math.cos(b + d), s - 8 * Math.sin(b + d)], color, 2)
+    }
+    arrow(yaw, 0.105, '#42f0e7', false)
+    const [vx, vy, w] = world.command || [0, 0, 0]
+    if (vx || vy || w) arrow(yaw + (vx || vy ? Math.atan2(vy, vx) : 0) + w, 0.155, '#ff864f', true)
   }
   function gizmo(c) {
     const x = 37,
@@ -243,25 +268,20 @@ export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onSt
     ]
     const right = [-Math.sin(orbit), Math.cos(orbit), 0]
     view = [right, cross(forward, right), forward]
-    const root = attitude(gravity)
-    let ground = 0
+    const ground = transform(links, angles, gravity, world)
+    focus = !world
+      ? [0, 0, 0]
+      : world.follow
+        ? [world.root_xyz_m[0], world.root_xyz_m[1], 0.155]
+        : [0, 0, 0.155]
+    scale = world && !world.follow ? world.scale || 1 : 1
     for (const l of links) {
-      l.world = l.parent
-        ? add(l.parent.world, apply(l.parent.turn, sub(l.origin, l.parent.origin)))
-        : [0, 0, 0]
-      l.turn = l.parent ? mul(l.parent.turn, rotation(l.axis, angles?.[l.index] || 0)) : root
-      l.loc = apply(view, l.world)
-      l.r = mul(view, l.turn)
-      if (l.name.endsWith('ankle_roll')) {
-        for (const x of [-0.017, 0.075])
-          for (const y of [-0.022, 0.022]) {
-            ground = Math.min(ground, add(l.world, apply(l.turn, [x, y, -0.023]))[2])
-          }
-      }
-      ground = Math.min(ground, l.world[2] - 0.012)
+      l.loc = cameraPoint(l.world)
+      l.r = mul(view, l.turn).map((row) => row.map((n) => n * scale))
     }
     floor(ground)
     const c = ctx('#labels')
+    if (world) trace(c)
     if (mesh) mesh(links, factor)
     else {
       // Interactive projection of all 19 axes for browsers with no hardware acceleration.
@@ -275,8 +295,11 @@ export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onSt
       }
     }
     gizmo(c)
-    marker(c, links[active + 1])
-    if (!mesh || !worker) onStatus(mesh ? 'cad' : 'skeleton')
+    if (active >= 0) marker(c, links[active + 1])
+    if (!mesh || !worker) {
+      onStatus(mesh ? 'cad' : 'skeleton')
+      painted(world?.sample)
+    }
   }
   function schedule() {
     if (!pending && !disposed && !document.hidden) pending = requestAnimationFrame(draw)
@@ -286,23 +309,34 @@ export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onSt
     if (next === previous) return true
     return next?.length === previous?.length && next?.every((v, i) => Math.abs(v - previous[i]) < 0.0005)
   }
-  function setPose(q, g, index) {
+  /** @param {object|null} [nextWorld] */
+  function setPose(q, g, index, nextWorld = null) {
     active = index
-    if (drawnJoint === active && unchanged(q, angles) && unchanged(g, gravity)) return
+    if (!world && !nextWorld && drawnJoint === active && unchanged(q, angles) && unchanged(g, gravity)) return
     drawnJoint = active
+    world = nextWorld
     angles = q
     gravity = g
+    schedule()
+  }
+  function moved() {
+    options?.moved?.([orbit, elevation, zoom])
+    schedule()
+  }
+  function setCamera(camera) {
+    if (!camera) return
+    ;[orbit, elevation, zoom] = camera
     schedule()
   }
   function resetCamera() {
     orbit = -0.55
     elevation = 0.22
     zoom = 1
-    schedule()
+    moved()
   }
   function magnify(n) {
     zoom = Math.max(0.5, Math.min(3.4, zoom * n))
-    schedule()
+    moved()
   }
   function pick(x, y) {
     const list = links
@@ -324,7 +358,7 @@ export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onSt
     if (!drag) return
     orbit = drag[2] - (e.clientX - drag[0]) * 0.009
     elevation = Math.max(-0.55, Math.min(1.35, drag[3] + (e.clientY - drag[1]) * 0.008))
-    schedule()
+    moved()
   }
   canvas.onpointerup = (e) => {
     if (links[0]?.loc && drag && Math.hypot(e.clientX - drag[0], e.clientY - drag[1]) < 4 && links.length) {
@@ -339,6 +373,7 @@ export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onSt
     magnify(Math.exp(-0.001 * e.deltaY))
   }
   canvas.onkeydown = (e) => {
+    if (options) return
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       orbit += e.key === 'ArrowRight' ? 0.12 : -0.12
       e.preventDefault()
@@ -348,6 +383,16 @@ export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onSt
   const observer = new ResizeObserver(schedule)
   observer.observe(canvas)
   document.addEventListener('visibilitychange', schedule)
+  function bindLinks(data) {
+    if (data.length !== joints.length + 1 || data[0].name !== 'torso') throw Error('骨架尺寸不匹配')
+    const table = new Map(data.map((l) => [l.name, l]))
+    data.forEach((l, i) => {
+      if (i && (l.name !== joints[i - 1].name || !table.has(l.parent))) throw Error('关节表与模型不匹配')
+      l.index = i - 1
+      l.parent = table.get(l.parent)
+    })
+    links = data
+  }
   async function initScene() {
     try {
       asset ??= fetchMesh()
@@ -355,13 +400,7 @@ export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onSt
       if (disposed) return
       const size = new DataView(bytes).getUint32(0, true)
       const data = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, size)))
-      const table = new Map(data.map((l) => [l.name, l]))
-      data.forEach((l, i) => {
-        if (i && l.name !== joints[i - 1].name) throw Error('关节表与模型不匹配')
-        l.index = i - 1
-        l.parent = table.get(l.parent)
-      })
-      links = data
+      bindLinks(data)
       const init = () => {
         mesh = prepareMesh(canvas, new Uint8Array(bytes.slice(4 + size)))
         schedule()
@@ -375,12 +414,26 @@ export function createScene(canvas, floorCanvas, overlay, joints, onSelect, onSt
       init()
     } catch (err) {
       asset = null
-      if (!disposed) onStatus('CAD 加载失败 · ' + err.message)
+      if (disposed) return
+      if (options?.skeleton) {
+        // Each viewport owns its mutable transforms, even in A/B playback.
+        try {
+          bindLinks(options.skeleton.map((link) => ({ ...link })))
+          mesh = null
+          schedule()
+          return
+        } catch {
+          onStatus('骨架与关节表不匹配，无法显示')
+          return
+        }
+      }
+      onStatus('CAD 加载失败 · ' + err.message)
     }
   }
   initScene()
   return {
     setPose,
+    setCamera,
     resetCamera,
     magnify,
     destroy() {

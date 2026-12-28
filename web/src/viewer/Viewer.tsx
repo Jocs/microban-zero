@@ -164,6 +164,7 @@ export function Viewer() {
           <div id="pose-label">
             <Box size={16} />
             {status === 'skeleton' ? '骨架' : '3D'} · {mode}
+            {q && !bench && !live ? ' · 无位移数据' : ''}
           </div>
           <div id="camera">
             {tools.map(([id, title, Icon, click]) => (

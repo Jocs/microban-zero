@@ -14,5 +14,5 @@ self.onmessage = ({ data }) => {
   if (canvas.height !== height) canvas.height = height
   const index = draw(rows, factor, hit, selected, ratio)
   if (hit) draw(rows, factor, null, selected, ratio)
-  postMessage({ index })
+  postMessage({ index, frame: data.frame })
 }

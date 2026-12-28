@@ -14,7 +14,11 @@ from mb.records import metadata, save
 
 
 def fixture(root, mode):
-    if mode == "records":
+    if mode == "no_torch":
+        from training.lab import environment
+
+        environment.PYTHON = root / "not-installed"
+    elif mode == "records":
         for physics in (True, False):
             demo(root / "runs" / ("free" if physics else "demo"), physics=physics)
     elif mode in ("truncated", "readonly"):
@@ -64,11 +68,13 @@ if __name__ == "__main__":
         directory = Path(folder)
         mode = sys.argv[1]
         fixture(directory, mode)
-        with server(0, directory, read_only=mode == "readonly") as http:
+        with server(
+            0, directory, read_only=mode == "readonly", lab=mode in {"no_torch", "lab"}
+        ) as http:
+            # Server.__exit__ closes both real-time control and the training
+            # process group before the temporary run directory is removed.
             print(f"http://127.0.0.1:{http.server_port}", flush=True)
             try:
                 http.serve_forever()
             except KeyboardInterrupt:
                 pass
-            finally:
-                http.app.live.close()
