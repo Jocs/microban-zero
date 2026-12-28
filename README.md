@@ -1,7 +1,7 @@
 # Microban Zero · 19 自由度双足人形机器人
 
 [![CPU 自动验证](https://github.com/Jocs/microban-zero/actions/workflows/cpu.yml/badge.svg?branch=main)](https://github.com/Jocs/microban-zero/actions/workflows/cpu.yml)
-[复刻进度](docs/progress.md) · [本地中控台](docs/console.md) · [下载试装包](https://github.com/Jocs/microban-zero/raw/main/hardware/print/microban-zero-trial.zip) · [打印与装配](hardware/print/README.md) · [项目目标](MVP.md)
+[复刻进度](docs/progress.md) · [本地中控台](docs/console.md) · [本地训练台](docs/lab.md) · [下载试装包](https://github.com/Jocs/microban-zero/raw/main/hardware/print/microban-zero-trial.zip) · [打印与装配](hardware/print/README.md) · [项目目标](MVP.md)
 
 Microban Zero 是一款可 3D 打印的双足人形机器人，独立复刻自 [Rhoban Microban](https://github.com/Rhoban/microban)。我们保留原机的头型、胸壳、四肢比例和 19 条关节轴线，只为飞特 HD-1910-C001、瑞莎 ZERO 3W 和 Pollen C1 的安装与走线做局部修改。[改型 CAD](models/cad/parts.json) 零位高度约 **32.7 cm**，整机估算质量约 **892 g**。
 
@@ -38,6 +38,19 @@ make view
 - **准备标定**　在「台架与标定」选择左踝，查看 ID 15、16 的缺项。零位和正方向只在屏幕上展示。实测、签核和台架访问见[逐机标定](docs/diagnostics.md#使用中控台)。
 
 仅查看已有记录可执行 `./mb console --read-only`。有关前端开发、浏览器测试和数据目录，见[中控台使用说明](docs/console.md#3-操作者从哪里开始)。
+
+### 在 Mac 上编辑和训练浅蹲
+
+完成 `make setup` 后，首次执行 `make lab-setup` 安装单独的 CPU 训练环境。已有中控台可继续运行。开始训练前请结束实时仿真或台架任务。
+
+```sh
+make lab-setup
+make lab
+```
+
+打开终端打印的[训练台地址](http://127.0.0.1:7819/#lab)，默认端口 7819 已占用时会自动另选端口。点「打开浅蹲示例」，将第 85 帧拖到第 95 帧，点「保存新版本」和「物理试跑」。在第 75 帧查看右膝目标与反馈，再点「训练此动作」。训练结束后选「对比无修正版本」。流程与结果判读见[训练台指南](docs/lab.md)和[本机验证报告](docs/lab-validation.md)。
+
+训练台只运行离线仿真。飞特舵机参数仍为估算，完成训练或短测不授予实机权限。切换页面或关闭浏览器会保留后台任务，点击「停止并保存」可结束训练并保存最后一轮。
 
 ### 在三维窗口里试一遍
 
