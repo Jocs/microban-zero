@@ -576,3 +576,41 @@ test('台架诊断 · 串口检查仅确认已保存的串口与指定 ID，姿�
   await expect(page.locator('#confirm')).toHaveText('确认初始化并采集')
   await page.locator('#cancel').click()
 })
+
+test('台架诊断 · 等待授权时隐藏页面，恢复后迟到的许可不能触发确认或设备访问', async ({ page, boot }) => {
+  await boot('empty', 'bench')
+  await page.locator('[data-tab="identity"]').click()
+  await page.locator('#cal-bus').fill('/dev/i2c-9999')
+  await page.locator('#save').click()
+  await page.locator('#confirm').click()
+  const probe = page.locator('[data-task="probe"]')
+  await expect(probe).toBeEnabled()
+
+  let accesses = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/bench')) accesses++
+  })
+  await page.route(
+    '**/api/benchprepare',
+    async (route) => {
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'hidden', { value: true, configurable: true })
+        document.dispatchEvent(new Event('visibilitychange'))
+        Reflect.deleteProperty(document, 'hidden')
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await route.fulfill({ json: { ticket: 'late', expires_in: 60 } })
+    },
+    { times: 1 },
+  )
+  const cancelled = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/api/benchprepare'))
+  await probe.click()
+  await cancelled
+  await expect(probe).toBeEnabled()
+  await expect(page.locator('#modal')).not.toBeVisible()
+  // A new request still needs its own confirmation.
+  await probe.click()
+  await expect(page.locator('#modal')).toContainText('60 秒内确认')
+  await page.locator('#cancel').click()
+  expect(accesses).toBe(0)
+})
