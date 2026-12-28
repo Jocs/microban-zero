@@ -13,6 +13,7 @@ from .joints import CONFIG_HASH, JOINTS, NAMES
 from .records import JsonLog, metadata, save
 
 DEMO = Path("runs/demo")
+TAMPER_FRAME = 175
 FIELDS = ("state", "reason", "imu_age_ms", "imu_fresh", "bus_errors", "velocity", "ticks", "target")
 
 
@@ -254,26 +255,33 @@ def compare(rows, report):
     return peak
 
 
+def verify_replay(rows, report, *, missed_tamper):
+    """Check the original recording, then change only the right knee in a private copy."""
+    peak = compare(rows, report)
+    modified = rows.copy()
+    target = rows[TAMPER_FRAME]["target"].copy()
+    target[NAMES.index("right_knee")] += 0.01
+    modified[TAMPER_FRAME] = dict(rows[TAMPER_FRAME], target=target)
+    try:
+        compare(modified, report)
+    except ValueError as exc:
+        if str(exc) != f"frame {TAMPER_FRAME}: target mismatch":
+            raise
+        return peak
+    raise ValueError(missed_tamper)
+
+
 def replay(path=DEMO / "ticks.jsonl"):
     path = Path(path)
     report = json.loads((path.parent / "summary.json").read_text())
     rows = read_ticks(path)
-    peak = compare(rows, report)
-    # Negative control is private to this process. Keep the evidence log intact.
-    rows[175]["target"][6] += 0.01
-    try:
-        compare(rows, report)
-    except ValueError as exc:
-        if str(exc) != "frame 175: target mismatch":
-            raise
-    else:
-        raise ValueError("Failed tampering test")
+    peak = verify_replay(rows, report, missed_tamper="Failed tampering test")
     report.update(
         scenario="replay",
         max_target_error_rad=peak,
-        tamper_detected_frame=175,
+        tamper_detected_frame=TAMPER_FRAME,
         evidence=[path.name, "summary.json"],
     )
     save(path.parent / "replay.json", report)
-    print(f"PASS | 600 frames | max error {peak:.2g} rad | detected modified frame 175")
+    print(f"PASS | 600 frames | max error {peak:.2g} rad | detected modified frame {TAMPER_FRAME}")
     return report

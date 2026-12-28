@@ -9,9 +9,9 @@ from statistics import mean
 import numpy as np
 
 from mb.control import feedback
-from mb.demo import compare
+from mb.demo import TAMPER_FRAME, verify_replay
 from mb.diagnostics import feetech, trace
-from mb.joints import FEEDBACK_TOLERANCE, JOINTS, NAMES
+from mb.joints import FEEDBACK_TOLERANCE, JOINTS
 from mb.records import metadata
 
 from .files import document, lines, listed, local
@@ -543,16 +543,8 @@ def recalculate(root, run):
         rows.append(row)
     if len(rows) != 600:
         raise ValueError(f"记录截断 · {len(rows)}/600")
-    peak = compare(rows, report)
-    rows[175]["target"][NAMES.index("right_knee")] += 0.01
-    try:
-        compare(rows, report)
-    except ValueError as exc:
-        if str(exc) != "frame 175: target mismatch":
-            raise
-    else:
-        raise ValueError("负对照未检出改动")
-    return dict(max_error=peak, detected=175, frames=600, run_id=item["run_id"])
+    peak = verify_replay(rows, report, missed_tamper="负对照未检出改动")
+    return dict(max_error=peak, detected=TAMPER_FRAME, frames=600, run_id=item["run_id"])
 
 
 def sanitized(data):

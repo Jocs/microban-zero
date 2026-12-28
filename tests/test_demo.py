@@ -79,3 +79,24 @@ def test_flush_error(tmp_path, monkeypatch):
     monkeypatch.setattr(type(tmp_path), "open", lambda *args, **kw: FullDisk())
     with pytest.raises(OSError, match="disk full"), JsonLog(tmp_path / "ticks") as log:
         log.write({"frame": 1})
+
+
+def test_negative_control_only_changes_a_private_knee_target(example, monkeypatch):
+    from mb import demo as module
+    from mb.joints import NAMES
+
+    rows = read_ticks(example / "ticks.jsonl")
+    original = rows[175]["target"].copy()
+    expected = original.copy()
+    expected[NAMES.index("right_knee")] += 0.01
+    seen = []
+
+    def blind_compare(recording, report):
+        seen.append(recording[175]["target"].copy())
+        return 0
+
+    monkeypatch.setattr(module, "compare", blind_compare)
+    with pytest.raises(ValueError, match="missed"):
+        module.verify_replay(rows, {}, missed_tamper="missed")
+    assert seen == [original, expected]
+    assert rows[175]["target"] == original
