@@ -763,3 +763,59 @@ def test_running_trainer_reclaims_its_spawn_workers_and_lock(app, tmp_path, acti
         os.close(fd)
     finally:
         other.close()
+
+
+def test_catalogue_filters_before_paging_and_ignores_corrupt_neighbors(app):
+    parent = uid()
+    clip = dict(id="sample", version=2, name="Knee")
+    options = parameters("trial", dict(seed=0))
+    runs = [uid() for _ in range(4)]
+    for created, run in enumerate(runs):
+        folder = app.lab.path(run)
+        spec = manifest(run, "trial", options, clip=clip, parent=dict(run_id=parent))
+        write(folder / "manifest.json", dict(spec, created=created))
+        write(folder / "status.json", dict(state.initial(run), evaluations=["reference-1"]))
+    # Even a valid JSON document must not advertise a different run's summary.
+    write(app.lab.path(uid()) / "manifest.json", spec)
+    write(app.lab.path(runs[-1]) / "manifest.json", dict(spec, run_id=runs[0]))
+    (app.lab.folder / uid()).symlink_to(app.lab.path(runs[1]), target_is_directory=True)
+    filters = dict(
+        task="trial",
+        status="queued",
+        seed=0,
+        parent=parent,
+        version=2,
+        source="reference",
+        since=1,
+        search="kNEE",
+    )
+    matched = app.call("lablist", **filters, limit=1, offset=1)
+    assert matched["total"] == 2
+    (item,) = matched["items"]
+    assert item["run_id"] == runs[1] and item["episodes"] == 1
+    assert item["assessment"] is None and "requests" not in item
+    for key, value in dict(
+        task="stand",
+        status="running",
+        seed=1,
+        parent=uid(),
+        version=1,
+        source="neutral",
+        since=3,
+        search="absent",
+    ).items():
+        assert app.call("lablist", **{**filters, key: value}) == {"items": [], "total": 0}
+
+
+def test_clip_links_to_newest_trial_without_inheriting_run_filters(app):
+    clip = app.call("labsave", clip=template()["clip"])
+    for created in (2, 1):
+        run = uid()
+        if created == 2:
+            newest = run
+        spec = manifest(run, "trial", parameters("trial", {}), clip=dict(id=clip["id"], version=1))
+        write(app.lab.path(run) / "manifest.json", dict(spec, created=created))
+        write(app.lab.path(run) / "status.json", state.initial(run))
+    (item,) = app.call("lablist", kind="clips", task="stand", status="stopped")["items"]
+    assert item["trial"] == newest
+    assert "trial" not in app.call("lablist", kind="published")["items"][0]

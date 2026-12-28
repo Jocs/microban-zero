@@ -42,6 +42,7 @@ from training.lab.storage import (
 
 from .files import listed, local
 from .geometry import skeleton
+from .lab_catalogue import RunFilter, compact, header, run_summary, search_text
 
 PUBLIC = {"labactive", "labinfo", "lablist", "labstatus", "labreplay", "labreport", "labmetrics"}
 PRIVATE = {"labplan", "labclip", "labimport", "labsave", "labstart", "lablive", *state.COMMAND}
@@ -52,44 +53,6 @@ THREADS = (
     "VECLIB_MAXIMUM_THREADS",
     "NUMEXPR_NUM_THREADS",
 )
-
-
-def compact(row):
-    return {
-        k: row.get(k)
-        for k in (
-            "run_id",
-            "state",
-            "revision",
-            "updated",
-            "phase",
-            "iteration",
-            "total_samples",
-            "elapsed_s",
-            "checkpoint",
-            "best",
-            "reason",
-            "complete_evidence",
-            "release_eligible",
-        )
-    }
-
-
-def header(spec):
-    return {
-        k: spec.get(k)
-        for k in (
-            "run_id",
-            "task",
-            "recipe",
-            "options",
-            "clip",
-            "created",
-            "physics",
-            "parent",
-            "interface",
-        )
-    }
 
 
 def summary_matches(folder, spec, row):
@@ -305,105 +268,58 @@ class Lab:
         integer(limit, 1, 100, "页长")
         if not isinstance(search, str) or len(search) > 100:
             raise ValueError("筛选条件过长")
-        if parent is not None:
-            identifier(parent)
-        if seed is not None:
-            integer(seed, 0, 2**31 - 1, "种子")
-        if version is not None:
-            integer(version, 1, 10000, "动作版本")
-        if since is not None:
-            integer(since, 0, 10**11, "开始时间")
-        if source not in ("", "neutral", "reference", "policy", "onnx"):
-            raise ValueError("评估来源不匹配")
+        filters = RunFilter(
+            task=task,
+            status=status,
+            seed=seed,
+            parent=parent,
+            since=since,
+            version=version,
+            source=source,
+        )
         if kind in ("clips", "published"):
-            if not self.enabled:
-                raise PermissionError("当前模式不能查看本机动作库，请使用 make console")
-            records = self.library.catalogue(published=kind == "published")
-            if kind == "clips":
-                trials = self.list(task="trial", limit=100)["items"]
-                for clip in records:
-                    clip["trial"] = next(
-                        (t["run_id"] for t in trials if t["clip"]["id"] == clip["id"]), None
-                    )
+            records = self._clips(published=kind == "published")
         elif kind == "runs":
-            records = []
-            if self.folder.is_dir():
-                for path in self.folder.iterdir():
-                    if path.is_symlink() or not path.is_dir() or len(path.name) != 32:
-                        continue
-                    try:
-                        folder = self.path(path.name)
-                        spec = read(local(folder, "manifest.json"))
-                        row = self.row(folder, spec)
-                        if spec["run_id"] != path.name:
-                            continue
-                        if (task and spec["task"] != task) or (status and row["state"] != status):
-                            continue
-                        if seed is not None and seed != spec["options"]["seed"]:
-                            continue
-                        if parent and (spec.get("parent") or {}).get("run_id") != parent:
-                            continue
-                        if since is not None and spec["created"] < since:
-                            continue
-                        if (
-                            version is not None
-                            and (spec.get("clip") or {}).get("version") != version
-                        ):
-                            continue
-                        if source and not any(
-                            k.startswith(source + "-") for k in row["evaluations"]
-                        ):
-                            continue
-                        compatible = self.compatible(spec)
-                        assessment = None
-                        if row["complete_evidence"] and compatible and row.get("evaluation"):
-                            score = row["evaluation"]
-                            group = score["groups"]["policy"]
-                            assessment = dict(
-                                complete=group["complete"],
-                                count=group["count"],
-                                conclusion=score["conclusion"],
-                            )
-                        records.append(
-                            dict(
-                                header(spec),
-                                **compact(row),
-                                compatible=compatible,
-                                assessment=assessment,
-                                episodes=len(row["evaluations"]),
-                            )
-                        )
-                    except (OSError, ValueError, KeyError, TypeError):
-                        continue
-            records.sort(key=lambda r: -r["created"])
+            records = self._runs(filters)
         else:
             raise ValueError("列表类型错误")
         if search:
-
-            def matches(r):
-                clip = r.get("clip") or r
-                return (
-                    search.lower()
-                    in " ".join(
-                        map(
-                            str,
-                            [
-                                clip.get("name", ""),
-                                clip.get("version", ""),
-                                r.get("run_id", ""),
-                                r.get("created", ""),
-                                r.get("options", {}).get("seed", ""),
-                                r.get("task", ""),
-                                r.get("state", ""),
-                                r.get("recipe", ""),
-                                r.get("checkpoint", ""),
-                            ],
-                        )
-                    ).lower()
-                )
-
-            records = [r for r in records if matches(r)]
+            needle = search.lower()
+            records = [row for row in records if needle in search_text(row)]
         return dict(total=len(records), items=records[offset : offset + limit])
+
+    def _runs(self, filters):
+        records = []
+        if not self.folder.is_dir():
+            return records
+        for path in self.folder.iterdir():
+            if path.is_symlink() or not path.is_dir() or len(path.name) != 32:
+                continue
+            try:
+                folder = self.path(path.name)
+                spec = read(local(folder, "manifest.json"))
+                row = self.row(folder, spec)
+                if spec["run_id"] == path.name and filters.matches(spec, row):
+                    records.append(run_summary(spec, row, self.compatible(spec)))
+            except (OSError, ValueError, KeyError, TypeError):
+                # A damaged experiment must not hide its intact neighbors.
+                continue
+        records.sort(key=lambda r: -r["created"])
+        return records
+
+    def _clips(self, *, published):
+        if not self.enabled:
+            raise PermissionError("当前模式不能查看本机动作库，请使用 make console")
+        records = self.library.catalogue(published=published)
+        if published:
+            return records
+        # The editor links to the most recent trial in the last 100, across versions.
+        trials = self._runs(RunFilter(task="trial"))[:100]
+        for clip in records:
+            clip["trial"] = next(
+                (t["run_id"] for t in trials if t["clip"]["id"] == clip["id"]), None
+            )
+        return records
 
     def status(self, run_id):
         folder = self.path(run_id)
