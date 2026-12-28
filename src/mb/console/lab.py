@@ -46,6 +46,7 @@ from .lab_catalogue import RunFilter, compact, header, run_summary, search_text
 
 PUBLIC = {"labactive", "labinfo", "lablist", "labstatus", "labreplay", "labreport", "labmetrics"}
 PRIVATE = {"labplan", "labclip", "labimport", "labsave", "labstart", "lablive", *state.COMMAND}
+ISOLATED_TASKS = TRAIN | {"bench"}
 THREADS = (
     "OPENBLAS_NUM_THREADS",
     "MKL_NUM_THREADS",
@@ -513,7 +514,7 @@ class Lab:
             raise ValueError("请单独确认完整 30 组矩阵")
         if task not in TASKS or confirm is not True:
             raise ValueError("请核对任务与预计资源后确认开始")
-        if task in TRAIN | {"bench"} and not environment.ready():
+        if task in ISOLATED_TASKS and not environment.ready():
             raise ValueError("还没有训练环境，请执行 make lab-setup 并重新检查")
         options = parameters(task, {} if options is None else options)
         signature = digest(dict(task=task, options=options, clip=clip, parent=parent))
@@ -528,44 +529,9 @@ class Lab:
                 return self.status(run_id)
             fd = exclusive(self.root)
             try:
-                clip, motion, parent, actor, origin = self.inputs(task, clip, parent)
-                spec = manifest(run_id, task, options, clip=clip, parent=parent, origin=origin)
-                spec.update(
-                    request_sha256=signature,
-                    estimated_bytes=estimate_bytes(
-                        task, options, (clip or {}).get("end_frame", 150)
-                    ),
-                )
-                if not self.compatible(spec):
-                    raise ValueError("模型已变更，请重启中控台后重试")
-                if shutil.disk_usage(self.root).free < spec["estimated_bytes"] + 128_000_000:
-                    raise ValueError("磁盘空间不足，请降低保存频率或释放空间，已有记录不会被删除")
-                folder.mkdir(parents=True)
-                write(local(folder, "manifest.json"), spec)
-                write(local(folder, "status.json"), state.initial(run_id))
-                if motion:
-                    write(local(folder, "clip.json"), motion)
-                if actor:
-                    atomic(local(folder, "initial.npz"), actor)
-                write(local(self.folder, ".active.json"), dict(run_id=run_id))
-                python = environment.PYTHON if task in TRAIN | {"bench"} else sys.executable
-                env = dict(
-                    os.environ,
-                    PYTHONPATH=str(ROOT / "src") + os.pathsep + str(ROOT),
-                    PYTHONNOUSERSITE="1",
-                )
-                env.update(dict.fromkeys(THREADS, "1"))
-                with local(folder, "worker.log").open("xb") as log:
-                    proc = subprocess.Popen(
-                        [str(python), "-u", "-m", "training.lab.runtime", str(folder)],
-                        env=env,
-                        cwd=ROOT,
-                        stdin=subprocess.PIPE,
-                        stdout=log,
-                        stderr=subprocess.STDOUT,
-                        pass_fds=(fd,),
-                        start_new_session=True,
-                    )
+                self._prepare_run(folder, task, options, clip, parent, signature)
+                proc = self._launch_worker(folder, task, fd)
+                # The watcher owns our lock descriptor once its thread starts.
                 self.issue = None
                 self.child = proc
                 self.owned = folder
@@ -583,6 +549,49 @@ class Lab:
                     os.close(fd)
                 raise
         return self.status(run_id)
+
+    def _prepare_run(self, folder, task, options, clip, parent, signature):
+        """Freeze inputs and publish the active index only once all inputs are on disk."""
+        run_id = folder.name
+        clip, motion, parent, actor, origin = self.inputs(task, clip, parent)
+        spec = manifest(run_id, task, options, clip=clip, parent=parent, origin=origin)
+        spec.update(
+            request_sha256=signature,
+            estimated_bytes=estimate_bytes(task, options, (clip or {}).get("end_frame", 150)),
+        )
+        if not self.compatible(spec):
+            raise ValueError("模型已变更，请重启中控台后重试")
+        if shutil.disk_usage(self.root).free < spec["estimated_bytes"] + 128_000_000:
+            raise ValueError("磁盘空间不足，请降低保存频率或释放空间，已有记录不会被删除")
+        folder.mkdir(parents=True)
+        write(local(folder, "manifest.json"), spec)
+        write(local(folder, "status.json"), state.initial(run_id))
+        if motion:
+            write(local(folder, "clip.json"), motion)
+        if actor:
+            atomic(local(folder, "initial.npz"), actor)
+        write(local(self.folder, ".active.json"), dict(run_id=run_id))
+
+    @staticmethod
+    def _launch_worker(folder, task, fd):
+        python = environment.PYTHON if task in ISOLATED_TASKS else sys.executable
+        env = dict(
+            os.environ,
+            PYTHONPATH=str(ROOT / "src") + os.pathsep + str(ROOT),
+            PYTHONNOUSERSITE="1",
+        )
+        env.update(dict.fromkeys(THREADS, "1"))
+        with local(folder, "worker.log").open("xb") as log:
+            return subprocess.Popen(
+                [str(python), "-u", "-m", "training.lab.runtime", str(folder)],
+                env=env,
+                cwd=ROOT,
+                stdin=subprocess.PIPE,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                pass_fds=(fd,),
+                start_new_session=True,
+            )
 
     def watch(self, proc, folder, fd):
         try:

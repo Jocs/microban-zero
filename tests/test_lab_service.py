@@ -819,3 +819,26 @@ def test_clip_links_to_newest_trial_without_inheriting_run_filters(app):
     (item,) = app.call("lablist", kind="clips", task="stand", status="stopped")["items"]
     assert item["trial"] == newest
     assert "trial" not in app.call("lablist", kind="published")["items"][0]
+
+
+def test_failed_launch_keeps_failed_run_and_releases_workspace(app, tmp_path, monkeypatch):
+    import subprocess
+
+    request = dict(request_id=uid(), task="trial", confirm=True, clip=dict(id="sample", version=1))
+    launches = []
+
+    def unavailable(command, **kwargs):
+        launches.append(command)
+        with pytest.raises(ValueError, match="已有任务"):
+            lab.exclusive(tmp_path)
+        assert kwargs["pass_fds"] and kwargs["start_new_session"]
+        raise OSError("cannot launch worker")
+
+    monkeypatch.setattr(subprocess, "Popen", unavailable)
+    with pytest.raises(ValueError, match="本地读写失败"):
+        app.call("labstart", **request)
+    assert app.call("labactive") is None
+    row = app.call("labstart", **request)
+    assert row["state"] == "failed" and not row["complete_evidence"]
+    assert len(launches) == 1 and app.lab.child is None
+    os.close(lab.exclusive(tmp_path))
