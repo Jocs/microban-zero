@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowRight, Check, ChevronRight, Folder, Layers, LockKeyhole, Save } from 'lucide-react'
 import {
   api,
@@ -16,6 +16,7 @@ import {
   type Policy,
 } from './core'
 import { Button, Facts, JointSelect, Panel, Raw, Tag, useFeedback } from './ui'
+import { taskNodes, useDeviceConfirmation, type BenchTask, type BenchRequest } from './benchAccess'
 import { useStation } from './station'
 import { useLab, useRead } from './lab/context'
 import { Dropdown } from './Dropdown'
@@ -566,18 +567,8 @@ type Outcome = {
 function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boolean; update: SetFields }) {
   const { config, joint, setProfile, refreshList, drafts } = useStation()
   const blocked = useBenchBlocked()
-  const pending = useRef<AbortController | null>(null)
-  useEffect(() => {
-    function hide() {
-      if (document.hidden) pending.current?.abort()
-    }
-    document.addEventListener('visibilitychange', hide)
-    return () => {
-      document.removeEventListener('visibilitychange', hide)
-      pending.current?.abort()
-    }
-  }, [p, blocked, drafts.identity])
-  const { show, close } = useFeedback()
+  const confirmDevice = useDeviceConfirmation(p, blocked, drafts.identity)
+  const { show } = useFeedback()
   const [ids, setIds] = useState(''),
     [unique, setUnique] = useState(false)
   const [pose, setPose] = useState(() => config.poses.find((k) => !p.poses.includes(k)) || 'posx')
@@ -594,49 +585,30 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
         .then((r) => setPolicies(r.policies.filter((p) => p.shadow_candidate)))
         .catch((e) => setError(message(e)))
   }, [eligible])
-  async function task(key: string, title: string, device: boolean) {
-    const args: Fields = { ...base(p), task: key }
-    if (key === 'inspect') {
+  function requestFor(task: BenchTask): BenchRequest {
+    if (task === 'inspect') {
       if (!/^\d{1,3}(,\s*\d{1,3})*$/.test(ids.trim())) throw Error('只接受已知 ID，多个用逗号分隔')
-      args.ids = ids.split(',').map(Number)
-      args.unique = unique
+      return { ...base(p), task, ids: ids.split(',').map(Number), unique }
     }
-    if (key === 'shadow') {
+    if (task === 'shadow') {
       const selected = policies.find((entry) => entry.id === policy)
       if (!selected) throw Error('请重新选择兼容的 PPO 导出')
-      args.policy = policy
-      args.model_sha256 = selected.hash
-      args.frames = frames
+      return { ...base(p), task, policy, model_sha256: selected.hash, frames }
     }
-    if (key === 'pose') args.pose = pose
-    if (device) {
-      if (pending.current) return
-      const controller = new AbortController()
-      pending.current = controller
-      try {
-        const { ticket, expires_in } = await api<{ ticket: string; expires_in: number }>(
-          'benchprepare',
-          args,
-          { signal: controller.signal },
-        )
-        if (controller.signal.aborted || document.hidden || document.querySelector('dialog[open]')) return
-        controller.signal.addEventListener('abort', close, { once: true })
-        const confirmed = await confirmDevice(key, title, args, expires_in)
-        if (!confirmed || controller.signal.aborted || document.hidden) return
-        args.ticket = ticket
-        args.confirm = true
-      } catch (e) {
-        if (!controller.signal.aborted) throw e
-        return
-      } finally {
-        pending.current = null
-      }
-    }
+    if (task === 'pose') return { ...base(p), task, pose }
+    return { ...base(p), task }
+  }
+  async function task(key: BenchTask, title: string) {
+    const args = requestFor(key)
+    const device = taskNodes[key].length > 0
+    const prompt = key === 'pose' ? `采集 ${pose} · ${poses[pose]}` : title
+    const access = device ? await confirmDevice(args, prompt, ids) : {}
+    if (!access) return
     setRunning(true)
     setError('')
     result(undefined)
     try {
-      const response = await api<Outcome>('bench', args)
+      const response = await api<Outcome>('bench', { ...args, ...access })
       result(response)
       if (key === 'pose' && response.result === 'CAPTURED') {
         const record = await api<Profile>('profile', { unit: p.unit })
@@ -651,46 +623,26 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
       if (device) await refreshList()
     }
   }
-  function confirmDevice(key: string, title: string, args: Fields, seconds: number) {
-    const init = key === 'static' || key === 'pose'
-    const targets: [string, string | number | null][] = [['档案', p.unit]]
-    if (key !== 'inspect') targets.push(['I²C', p.record.bus])
-    if (key === 'inspect' || key === 'shadow') targets.push(['串口', p.record.port])
-    if (key === 'inspect') targets.push(['只读 ID', ids])
-    if (key === 'shadow') targets.push(['策略摘要', String(args.model_sha256).slice(0, 12)], ['帧数', frames])
-    const detail = init
-      ? '这会在验证证据后初始化 BMI088 易失寄存器。'
-      : key === 'shadow'
-        ? '仅零速影子推理。请确认整机已断扭矩、有支撑并已完成独立 IMU 初始化。'
-        : '本次只读指定设备。'
-    return show(
-      key === 'pose' ? `采集 ${pose} · ${poses[pose]}` : title,
-      <>
-        <p>{detail}请核实逻辑供电、线路、夹具和独占访问，确认没有其他总线进程。</p>
-        <Facts rows={targets} />
-        <p>请在 {seconds} 秒内确认。授权仅限本次操作，实机运动保持禁用。</p>
-      </>,
-      init ? '确认初始化并采集' : '确认本次访问',
-      true,
+  const btn = (key: BenchTask, title: string) => {
+    const nodes = taskNodes[key]
+    const missingNode = nodes.some((node) => !p.record[node])
+    return (
+      <Button
+        className="small"
+        data-task={key}
+        onClick={() => task(key, title)}
+        disabled={
+          blocked ||
+          running ||
+          missingNode ||
+          (nodes.length > 0 && !!drafts.identity) ||
+          (key === 'shadow' && !policy)
+        }
+      >
+        {title}
+      </Button>
     )
   }
-  const missingNode = (key: string) =>
-    (key !== 'inspect' && !p.record.bus) || (['inspect', 'shadow'].includes(key) && !p.record.port)
-  const btn = (key: string, title: string, device = false) => (
-    <Button
-      className="small"
-      data-task={key}
-      onClick={() => task(key, title, device)}
-      disabled={
-        blocked ||
-        running ||
-        (device && (!!drafts.identity || missingNode(key))) ||
-        (key === 'shadow' && !policy)
-      }
-    >
-      {title}
-    </Button>
-  )
   const failed =
     out?.within_budget === false ||
     out?.result === 'BLOCKED' ||
@@ -740,7 +692,7 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
             个新样本。按静止比力标记，直立重力投影约为 [0, 0, −1]。
           </p>
           <div className="actions">
-            {btn('static', '静态采样 60 秒', true)}
+            {btn('static', '静态采样 60 秒')}
             {btn('verify', '离线复核 11 组')}
           </div>
           <h3>六面拟合与独立复查</h3>
@@ -765,7 +717,7 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
           </div>
           <div className="bar">
             <span id="pose-step">{poses[pose]}</span>
-            {btn('pose', '采集本组', true)}
+            {btn('pose', '采集本组')}
           </div>
           <h3>零速影子推理</h3>
           <p className="muted">
@@ -793,7 +745,7 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
                   { value: 30001, label: '30,001 帧' },
                 ]}
               />
-              {btn('shadow', '开始影子采集', true)}
+              {btn('shadow', '开始影子采集')}
             </div>
           )}
         </>
@@ -814,8 +766,8 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
             加速度计 0x19 预期 0x1E，陀螺仪 0x68 预期 0x0F。仅探测不能代替绑定实物的双读采证。
           </p>
           <div className="actions">
-            {btn('probe', '只读探测', true)}
-            {btn('identify', '逐板采证', true)}
+            {btn('probe', '只读探测')}
+            {btn('identify', '逐板采证')}
           </div>
           <h3>3. 指定 ID 只读核对</h3>
           <label className="field">
@@ -836,7 +788,7 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
             />
             已逐颗核验唯一 ID，并确认同步读支持
           </label>
-          <div className="actions">{btn('inspect', '只读检查舵机', true)}</div>
+          <div className="actions">{btn('inspect', '只读检查舵机')}</div>
         </>
       )}
       <div id="task-result" role="status">
