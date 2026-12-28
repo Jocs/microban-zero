@@ -23,16 +23,19 @@ def main(argv=None):
     def console_command(a):
         from .console.server import serve
 
-        serve(a.port, bench=a.bench, read_only=a.read_only)
+        serve(a.port, bench=a.bench, read_only=a.read_only, lab=a.lab)
 
     p = sub.add_parser("console", help="本地中文中控台，默认离线，仅监听 127.0.0.1")
-    p.add_argument("--port", type=int, default=7819, help="本机端口，0 自动分配")
+    p.add_argument("--port", type=int, help="本机端口，默认 7819，0 自动分配")
     access = p.add_mutually_exclusive_group()
     access.add_argument(
         "--bench", action="store_true", help="允许显式确认后的台架任务，无实机运动接口"
     )
     access.add_argument(
         "--read-only", action="store_true", help="仅查看记录和复算，禁用修改、仿真操控和台架访问"
+    )
+    access.add_argument(
+        "--lab", action="store_true", help="本地动作编辑与训练，仅仿真，禁止访问设备"
     )
     p.set_defaults(func=console_command)
 

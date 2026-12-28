@@ -1,6 +1,7 @@
 """One explicitly started, fixed-base MuJoCo session. No hardware transport here."""
 
 import math
+import os
 import secrets
 import threading
 import time
@@ -211,43 +212,59 @@ class Simulation:
         return bool(self.worker and self.worker.is_alive() and not self.stop.is_set())
 
     def start(self):
-        from mb.sim import Plant, load_model
+        from .lab import exclusive
 
         with self.lock:
             if self.worker and self.worker.is_alive():
                 if self.running:
                     return
                 raise ValueError("正在归档，请稍后再试")
-            self.plant = Plant(load_model(False))
-            self.report = metadata("MuJoCo CPU", "console")
-            self.report.update(
-                policy="MOCK",
-                period_ms=20,
-                expected={
-                    "control_hz": 50,
-                    "command_ttl_ms": TTL_MS,
-                    "lease_ms": LEASE_MS,
-                    "hardware": False,
-                },
-                timebase="fixed base · virtual ms / wall ms",
-                motion_enabled=False,
-                simulation={"free": False},
-            )
-            self.path = local(self.root, "console", self.report["run_id"], "ticks.jsonl")
-            self.path.parent.mkdir(parents=True, exist_ok=False)
-            self.run = key(self.root, self.path, self.report["run_id"])
-            self.report["evidence"] = str(self.path.relative_to(self.root))
-            self.session = Session()
-            self.session.note("start")
-            self.stop.clear()
-            self.events = deque(maxlen=150)
-            self.recent = deque(maxlen=30)
-            self.error = None
-            self.last_seen = clock()
-            self.worker = threading.Thread(
-                target=self._run, name="mb-console-simulation", daemon=True
-            )
-            self.worker.start()
+            fd = exclusive(self.root.parent)
+            try:
+                self._start(fd)
+            except BaseException:
+                os.close(fd)
+                raise
+
+    def _start(self, fd):
+        from mb.sim import Plant, load_model
+
+        self.plant = Plant(load_model(False))
+        self.report = metadata("MuJoCo CPU", "console")
+        self.report.update(
+            policy="MOCK",
+            period_ms=20,
+            expected={
+                "control_hz": 50,
+                "command_ttl_ms": TTL_MS,
+                "lease_ms": LEASE_MS,
+                "hardware": False,
+            },
+            timebase="fixed base · virtual ms / wall ms",
+            motion_enabled=False,
+            simulation={"free": False},
+        )
+        self.path = local(self.root, "console", self.report["run_id"], "ticks.jsonl")
+        self.path.parent.mkdir(parents=True, exist_ok=False)
+        self.run = key(self.root, self.path, self.report["run_id"])
+        self.report["evidence"] = str(self.path.relative_to(self.root))
+        self.session = Session()
+        self.session.note("start")
+        self.stop.clear()
+        self.events = deque(maxlen=150)
+        self.recent = deque(maxlen=30)
+        self.error = None
+        self.last_seen = clock()
+        self.worker = threading.Thread(
+            target=self._owned_run, args=(fd,), name="mb-console-simulation", daemon=True
+        )
+        self.worker.start()
+
+    def _owned_run(self, fd):
+        try:
+            self._run()
+        finally:
+            os.close(fd)
 
     def _run(self):
         frame = dropped = 0

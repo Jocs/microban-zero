@@ -1,11 +1,14 @@
 """Loopback-only UI and typed actions. No generic file, device, or command endpoint."""
 
+import errno
 import gzip
 import json
 import mimetypes
+import os
 import re
 import secrets
 import shutil
+import signal
 import tempfile
 import threading
 import time
@@ -19,16 +22,19 @@ from pathlib import Path
 from mb.demo import demo
 from mb.diagnostics.calibration import SCOPES
 from mb.joints import JOINTS, ROOT
+from training.lab.storage import decode
 
 from . import evidence, history
 from .bench import Bench, doctor
 from .files import local
 from .geometry import geometry
+from .lab import PUBLIC, Lab, exclusive
 from .live import Simulation
 from .profiles import POSES, Profiles
 
 WEB = ROOT / "web/dist"
 READ = {
+    *PUBLIC,
     "config",
     "list",
     "history",
@@ -44,7 +50,10 @@ READ = {
 
 
 class Console:
-    def __init__(self, root, *, bench=False, read_only=False):
+    def __init__(self, root, *, bench=False, read_only=False, lab=False):
+        if sum(map(bool, (bench, read_only, lab))) > 1:
+            raise ValueError("训练、台架和只读模式互斥")
+        self.lab = Lab(root, lab)
         self.runs = local(root, "runs")
         self.profiles = Profiles(local(root, "local"))
         self.live = Simulation(self.runs)
@@ -77,7 +86,8 @@ class Console:
             poses=POSES,
             read_only=self.read_only,
             bench=self.bench.enabled,
-            units=[] if self.read_only else self.profiles.units(),
+            lab=self.lab.enabled,
+            units=[] if self.read_only or self.lab.enabled else self.profiles.units(),
             runs=history.runs(self.runs),
             running=self.live.running,
         )
@@ -85,6 +95,19 @@ class Console:
     def call(self, op, **params):
         if self.read_only and op not in READ:
             raise PermissionError("只读会话不能修改档案、访问设备或操控仿真")
+        if op.startswith("lab"):
+            try:
+                return self.lab.call(op, params)
+            except PermissionError as exc:
+                if exc.errno is None:
+                    raise
+                raise PermissionError("本地目录不可读写，请检查权限") from exc
+            except OSError as exc:
+                raise ValueError(
+                    "本地读写失败，请检查磁盘空间与目录权限，保留当前编辑后重试"
+                ) from exc
+        if self.lab.enabled and op in {"profile", "edit", "sign", "bench"}:
+            raise PermissionError("训练模式隔离逐机档案与设备，请使用普通中控台")
         if op == "config":
             return self.config()
         if op == "list":
@@ -127,11 +150,14 @@ class Console:
             raise ValueError("未知操作")
         if not self.task.acquire(blocking=False):
             raise ValueError("已有任务执行中，请等待结果")
+        fd = None
         try:
             if op == "start":
                 self.live.start()
                 result = self.live.state()
             elif op == "generate":
+                if not self.live.running:
+                    fd = exclusive(self.runs.parent)
                 folder = local(self.runs, "console", uuid.uuid4().hex)
                 report = demo(folder, physics=params.get("physics") is True)
                 result = dict(
@@ -141,6 +167,9 @@ class Console:
             else:
                 if self.live.running:
                     raise ValueError("请先结束实时仿真，再进行台架与标定操作")
+                # The live worker can exit independently of the request thread.
+                # Always own a separate lock before touching a profile or device.
+                fd = exclusive(self.runs.parent)
                 result = {
                     "bench": self.bench.run,
                     "edit": self.profiles.edit,
@@ -159,7 +188,13 @@ class Console:
             self.note(op, "FAIL")
             raise
         finally:
+            if fd is not None:
+                os.close(fd)
             self.task.release()
+
+    def close(self):
+        self.lab.close()
+        self.live.close()
 
 
 def serialize(value):
@@ -178,6 +213,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+    def handle(self):
+        # A tab may close a keep-alive connection between two polls, including
+        # while the base handler is still waiting for the next request line.
+        try:
+            super().handle()
+        except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
+            self.close_connection = True
 
     def allowed(self):
         host = self.headers.get("Host", "")
@@ -278,7 +321,7 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers["Content-Length"])
             if not 0 < size <= 32768:
                 return self.fail("请求体超出范围", 413)
-            data = json.loads(self.rfile.read(size))
+            data = decode(self.rfile.read(size).decode("utf-8"))
             if not isinstance(data, dict):
                 return self.fail("请求须为对象")
             op = self.path[5:]
@@ -303,21 +346,43 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(exc)
 
 
+class Server(ThreadingHTTPServer):
+    def server_close(self):
+        try:
+            if hasattr(self, "app"):
+                self.app.close()
+        finally:
+            super().server_close()
+
+
 def server(port, root=None, **kwargs):
     if not 0 <= port <= 65535:
         raise ValueError("端口范围 0–65535")
-    app = Console(root or Path.cwd(), **kwargs)
-    http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    http.app = app
+    http = Server(("127.0.0.1", port), Handler)
+    try:
+        http.app = Console(root or Path.cwd(), **kwargs)
+    except BaseException:
+        http.server_close()
+        raise
     return http
 
 
 def serve(port, **kwargs):
-    with server(port, **kwargs) as http:
-        print(f"Microban Zero · http://127.0.0.1:{http.server_port}/ · Ctrl+C 退出", flush=True)
+    try:
+        listener = server(7819 if port is None else port, **kwargs)
+    except OSError as exc:
+        if exc.errno != errno.EADDRINUSE or port is not None or not kwargs.get("lab"):
+            raise
+        print("默认端口 7819 已在使用，将为本地训练台另选空闲端口。", flush=True)
+        listener = server(0, **kwargs)
+    with listener as http:
+        route = "#lab" if http.app.lab.enabled else ""
+        print(
+            f"Microban Zero · http://127.0.0.1:{http.server_port}/{route} · Ctrl+C 退出", flush=True
+        )
+        if threading.current_thread() is threading.main_thread():
+            signal.signal(signal.SIGTERM, signal.default_int_handler)
         try:
             http.serve_forever()
         except KeyboardInterrupt:
             pass
-        finally:
-            http.app.live.close()

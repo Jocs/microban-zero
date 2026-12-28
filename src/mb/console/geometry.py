@@ -25,6 +25,15 @@ COLORS = {
 }
 
 
+def skeleton(cad):
+    """Same named frames for the mesh header and the small Lab fallback."""
+    return [
+        dict(name=name, parent=link["parent"], origin=link["origin_m"], axis=link["axis"])
+        for name in ("torso", *NAMES)
+        for link in (cad["links"][name],)
+    ]
+
+
 @lru_cache(maxsize=1)
 def geometry():
     cad = verify_cad()
@@ -47,21 +56,11 @@ def geometry():
         vertices["normal"] = np.repeat(np.rint(triangles["normal"] * 127), 3, axis=0)
         vertices["color"] = COLORS[material]
         meshes[key].append(vertices.tobytes())
-    links = []
+    links = skeleton(cad)
     data = bytearray()
-    for key in ("torso", *NAMES):
-        link = cad["links"][key]
+    for link in links:
         start = len(data) // VERTEX.itemsize
-        data.extend(b"".join(meshes[key]))
-        links.append(
-            dict(
-                name=key,
-                parent=link["parent"],
-                origin=link["origin_m"],
-                axis=link["axis"],
-                start=start,
-                count=len(data) // VERTEX.itemsize - start,
-            )
-        )
+        data.extend(b"".join(meshes[link["name"]]))
+        link.update(start=start, count=len(data) // VERTEX.itemsize - start)
     header = json.dumps(links, separators=(",", ":")).encode()
     return gzip.compress(struct.pack("<I", len(header)) + header + data, compresslevel=2)
