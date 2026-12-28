@@ -1,4 +1,4 @@
-// Record a real experiment from make lab without opening a user's run history.
+// Record a real experiment from make console without opening a user's run history.
 // The temporary launcher shares the built code and immutable assets only.
 import { chromium, expect } from '@playwright/test'
 import { spawn } from 'node:child_process'
@@ -10,13 +10,13 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const output = resolve(root, 'runs/lab-validation')
+const output = resolve(root, process.env.MB_LAB_OUTPUT || 'runs/lab-validation')
 mkdirSync(output, { recursive: true })
 const directory = mkdtempSync(resolve(tmpdir(), 'mb-lab-walkthrough-'))
 for (const name of ['.venv', 'Makefile', 'mb', 'src', 'training', 'web']) {
   symlinkSync(resolve(root, name), resolve(directory, name))
 }
-const service = spawn('make', ['lab', 'ARGS=--port 0'], { cwd: directory, detached: true })
+const service = spawn('make', ['console', 'ARGS=--port 0'], { cwd: directory, detached: true })
 service.stderr.pipe(process.stderr)
 const lines = createInterface({ input: service.stdout })
 let browser, context, page
@@ -27,14 +27,14 @@ const save = (name, object) => writeFileSync(resolve(output, name + '.json'), JS
 try {
   let url = ''
   for await (const line of lines) {
-    const link = line.match(/http:\/\/127\.0\.0\.1:\d+\/#lab/)
+    const link = line.match(/http:\/\/127\.0\.0\.1:\d+\//)
     if (link) {
       url = link[0]
       break
     }
   }
-  if (!url) throw Error('make lab exited before printing the loopback address')
-  log('make lab ' + url)
+  if (!url) throw Error('make console exited before printing the loopback address')
+  log('make console ' + url)
   browser = await chromium.launch({
     channel: process.env.MB_HEADLESS_CHROMIUM ? undefined : 'chrome',
     headless: true,
@@ -67,9 +67,12 @@ try {
   page.on('request', (r) => {
     if (!r.url().startsWith(new URL(url).origin + '/') && !r.url().startsWith('blob:'))
       errors.push('external request')
-    if (/\/api\/(command|bench|sign|edit|profile)$/.test(r.url())) errors.push('unexpected control')
+    if (/\/api\/(command|bench|benchprepare|sign|edit|profile|units)$/.test(r.url()))
+      errors.push('unexpected control or profile access')
   })
   await page.goto(url)
+  await expect(page.locator('[data-page="overview"]')).toBeVisible()
+  await page.locator('nav a[href="#lab"]').click()
   await screenshot('lab-home')
   await click('打开浅蹲示例')
   await expect(page.getByTestId('cursor')).toContainText('75 / 150')

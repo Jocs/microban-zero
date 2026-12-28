@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { ArrowRight, Check, ChevronRight, Folder, Layers, Save } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, Check, ChevronRight, Folder, Layers, LockKeyhole, Save } from 'lucide-react'
 import {
   api,
   date,
@@ -17,6 +17,7 @@ import {
 } from './core'
 import { Button, Facts, JointSelect, Panel, Raw, Tag, useFeedback } from './ui'
 import { useStation } from './station'
+import { useLab, useRead } from './lab/context'
 import { Dropdown } from './Dropdown'
 import { Viewer } from './viewer/Viewer'
 
@@ -118,6 +119,11 @@ function useScope() {
     if (!ids.includes(joint.id)) select(config.joints.findIndex((j) => j.id === ids[0]))
   }
 }
+function useBenchBlocked() {
+  const { config, live } = useStation()
+  const { active } = useLab()
+  return !!(config.running || live || active)
+}
 export function BenchTools() {
   const { config, scope, setScope, profile, setProfile, drafts, saveDrafts, joint } = useStation()
   useEffect(() => {
@@ -128,6 +134,11 @@ export function BenchTools() {
   const pickScope = useScope()
   const [unit, setUnit] = useState(profile?.unit ?? 'robot-01')
   const { notify, show } = useFeedback()
+  const { data: units, error } = useRead<string[]>(
+    config.bench ? 'units' : '',
+    {},
+    profile?.saved ? profile.unit : '',
+  )
   async function load() {
     if (
       Object.keys(drafts).length &&
@@ -139,17 +150,18 @@ export function BenchTools() {
     setProfile(next)
     notify(next.saved ? '已打开本机草稿' : '已打开模板，保存时创建草稿')
   }
-  if (config.lab) return <Tag>仿真训练模式</Tag>
   if (config.read_only) return <Tag>只读</Tag>
+  if (!config.bench) return <Tag>仅仿真</Tag>
   return (
     <>
+      {error && <Tag tone="warn">{error}</Tag>}
       <Dropdown
         id="unit"
         label="档案名称"
         value={unit}
         input={{ maxLength: 48, onChange: setUnit }}
         onChange={setUnit}
-        options={config.units.map((name) => ({ value: name, label: name }))}
+        options={(units ?? []).map((name) => ({ value: name, label: name }))}
       />
       <Button id="open-profile" className="primary" icon={Folder} onClick={load}>
         新建或打开
@@ -237,6 +249,7 @@ function Fixture({ data }: { data: Fields }) {
 type Edit = (section: string, fields: Fields | string, review?: boolean) => Promise<void>
 function Audit({ p, go, edit }: { p: Profile; go: (k: Step) => void; edit: Edit }) {
   const { config, scope, select, setProfile } = useStation()
+  const blocked = useBenchBlocked()
   const { show, notify } = useFeedback()
   const pickScope = useScope()
   const a = p.audits[scope],
@@ -291,7 +304,12 @@ function Audit({ p, go, edit }: { p: Profile; go: (k: Step) => void; edit: Edit 
         )}
       </div>
       <div className="actions">
-        <Button id="sign" className="primary" onClick={sign} disabled={!!a.issues.length || checked}>
+        <Button
+          id="sign"
+          className="primary"
+          onClick={sign}
+          disabled={blocked || !!a.issues.length || checked}
+        >
           {checked ? '已存复核版' : '保存本级复核版'}
         </Button>
         {next && (
@@ -317,7 +335,11 @@ function Audit({ p, go, edit }: { p: Profile; go: (k: Step) => void; edit: Edit 
               hint: r.revision.slice(0, 8),
             }))}
           />
-          <Button id="restore" onClick={() => edit('restore', version || p.history[0].revision)}>
+          <Button
+            id="restore"
+            disabled={blocked}
+            onClick={() => edit('restore', version || p.history[0].revision)}
+          >
             对比并恢复
           </Button>
         </div>
@@ -345,6 +367,7 @@ function Form({
   edit: Edit
 }) {
   const { joint: j, config, index, select } = useStation()
+  const blocked = useBenchBlocked()
   const r = p.record
   const data = { ...(section === 'axis' ? r.joints[j.name] : section === 'imu' ? r.imu : r), ...changes }
   const [review, setReview] = useState(false)
@@ -416,6 +439,7 @@ function Form({
     <div className="actions save-row">
       <Button
         id="save"
+        disabled={blocked}
         icon={Save}
         className="primary"
         onClick={() => edit(section === 'axis' ? j.name : section, parseFields(changes), review)}
@@ -540,8 +564,20 @@ type Outcome = {
   hat_unit?: string
 }
 function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boolean; update: SetFields }) {
-  const { config, joint, setProfile, refreshList } = useStation()
-  const { show } = useFeedback()
+  const { config, joint, setProfile, refreshList, drafts } = useStation()
+  const blocked = useBenchBlocked()
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => {
+    function hide() {
+      if (document.hidden) pending.current?.abort()
+    }
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      document.removeEventListener('visibilitychange', hide)
+      pending.current?.abort()
+    }
+  }, [p, blocked, drafts.identity])
+  const { show, close } = useFeedback()
   const [ids, setIds] = useState(''),
     [unique, setUnique] = useState(false)
   const [pose, setPose] = useState(() => config.poses.find((k) => !p.poses.includes(k)) || 'posx')
@@ -551,7 +587,7 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
   const [running, setRunning] = useState(false),
     [error, setError] = useState(''),
     [out, result] = useState<Outcome>()
-  const eligible = config.bench && sensor && p.signed.includes('all') && !p.audits.all.issues.length
+  const eligible = sensor && p.signed.includes('all') && !p.audits.all.issues.length
   useEffect(() => {
     if (eligible)
       api<Evidence>('evidence')
@@ -574,33 +610,27 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
     }
     if (key === 'pose') args.pose = pose
     if (device) {
-      const init = key === 'static' || key === 'pose'
-      const detail = init
-        ? '这会在验证证据后初始化 BMI088 易失寄存器。'
-        : key === 'shadow'
-          ? '仅零速影子推理。请确认整机已断扭矩、有支撑并已完成独立 IMU 初始化。'
-          : '本次只读指定设备。'
-      args.confirm = await show(
-        key === 'pose' ? `采集 ${pose} · ${poses[pose]}` : title,
-        <>
-          <p>{detail}请核实逻辑供电、线路、夹具和独占访问，确认没有其他总线进程。任务使用已保存的档案。</p>
-          <Facts
-            rows={[
-              ['档案', p.unit],
-              ['I²C', p.record.bus],
-              ['串口', p.record.port],
-              ['只读 ID', key === 'inspect' ? ids : '—'],
-              ...(key === 'shadow'
-                ? [['策略摘要', String(args.model_sha256).slice(0, 12)] as [string, string]]
-                : []),
-              ['帧数', key === 'shadow' ? frames : '—'],
-            ]}
-          />
-        </>,
-        init ? '确认初始化并采集' : '确认访问设备',
-        true,
-      )
-      if (!args.confirm) return
+      if (pending.current) return
+      const controller = new AbortController()
+      pending.current = controller
+      try {
+        const { ticket, expires_in } = await api<{ ticket: string; expires_in: number }>(
+          'benchprepare',
+          args,
+          { signal: controller.signal },
+        )
+        if (controller.signal.aborted || document.hidden || document.querySelector('dialog[open]')) return
+        controller.signal.addEventListener('abort', close, { once: true })
+        const confirmed = await confirmDevice(key, title, args, expires_in)
+        if (!confirmed || controller.signal.aborted || document.hidden) return
+        args.ticket = ticket
+        args.confirm = true
+      } catch (e) {
+        if (!controller.signal.aborted) throw e
+        return
+      } finally {
+        pending.current = null
+      }
     }
     setRunning(true)
     setError('')
@@ -621,12 +651,42 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
       if (device) await refreshList()
     }
   }
+  function confirmDevice(key: string, title: string, args: Fields, seconds: number) {
+    const init = key === 'static' || key === 'pose'
+    const targets: [string, string | number | null][] = [['档案', p.unit]]
+    if (key !== 'inspect') targets.push(['I²C', p.record.bus])
+    if (key === 'inspect' || key === 'shadow') targets.push(['串口', p.record.port])
+    if (key === 'inspect') targets.push(['只读 ID', ids])
+    if (key === 'shadow') targets.push(['策略摘要', String(args.model_sha256).slice(0, 12)], ['帧数', frames])
+    const detail = init
+      ? '这会在验证证据后初始化 BMI088 易失寄存器。'
+      : key === 'shadow'
+        ? '仅零速影子推理。请确认整机已断扭矩、有支撑并已完成独立 IMU 初始化。'
+        : '本次只读指定设备。'
+    return show(
+      key === 'pose' ? `采集 ${pose} · ${poses[pose]}` : title,
+      <>
+        <p>{detail}请核实逻辑供电、线路、夹具和独占访问，确认没有其他总线进程。</p>
+        <Facts rows={targets} />
+        <p>请在 {seconds} 秒内确认。授权仅限本次操作，实机运动保持禁用。</p>
+      </>,
+      init ? '确认初始化并采集' : '确认本次访问',
+      true,
+    )
+  }
+  const missingNode = (key: string) =>
+    (key !== 'inspect' && !p.record.bus) || (['inspect', 'shadow'].includes(key) && !p.record.port)
   const btn = (key: string, title: string, device = false) => (
     <Button
       className="small"
       data-task={key}
       onClick={() => task(key, title, device)}
-      disabled={running || (device && !config.bench) || (key === 'shadow' && !policy)}
+      disabled={
+        blocked ||
+        running ||
+        (device && (!!drafts.identity || missingNode(key))) ||
+        (key === 'shadow' && !policy)
+      }
     >
       {title}
     </Button>
@@ -659,6 +719,19 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
   }
   return (
     <>
+      <div className="step-note device-access">
+        <LockKeyhole size={16} aria-hidden />
+        <div>
+          <strong>{running ? '正在执行台架任务' : '设备已锁定'}</strong>
+          <div>
+            {drafts.identity
+              ? '请先保存档案信息，再选择设备诊断。'
+              : sensor && !p.record.bus
+                ? '请先在「板卡与设备」保存 I²C 节点。'
+                : '保存对应的 I²C 或串口节点后，选择诊断并单次确认。实机运动禁用。'}
+          </div>
+        </div>
+      </div>
       {sensor ? (
         <>
           <h2>躯干 IMU · BMI088</h2>
@@ -694,38 +767,34 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
             <span id="pose-step">{poses[pose]}</span>
             {btn('pose', '采集本组', true)}
           </div>
-          {config.bench && (
-            <>
-              <h3>零速影子推理</h3>
-              <p className="muted">
-                需整机审计和复核版、兼容的 PPO 导出、实机断扭矩与独立 IMU 初始化。候选输出不下发。
-              </p>
-              {eligible && (
-                <div className="actions">
-                  <Dropdown
-                    id="policy"
-                    label="选择 PPO 导出"
-                    value={policy}
-                    onChange={setPolicy}
-                    options={[
-                      { value: '', label: '选择兼容 PPO' },
-                      ...policies.map((v) => ({ value: v.id, label: v.hash.slice(0, 12) })),
-                    ]}
-                  />
-                  <Dropdown
-                    id="frames"
-                    label="采集帧数"
-                    value={frames}
-                    onChange={setFrames}
-                    options={[
-                      { value: 50, label: '50 帧' },
-                      { value: 30001, label: '30,001 帧' },
-                    ]}
-                  />
-                  {btn('shadow', '开始影子采集', true)}
-                </div>
-              )}
-            </>
+          <h3>零速影子推理</h3>
+          <p className="muted">
+            需整机审计和复核版、兼容的 PPO 导出、实机断扭矩与独立 IMU 初始化。候选输出不下发。
+          </p>
+          {eligible && (
+            <div className="actions">
+              <Dropdown
+                id="policy"
+                label="选择 PPO 导出"
+                value={policy}
+                onChange={setPolicy}
+                options={[
+                  { value: '', label: '选择兼容 PPO' },
+                  ...policies.map((v) => ({ value: v.id, label: v.hash.slice(0, 12) })),
+                ]}
+              />
+              <Dropdown
+                id="frames"
+                label="采集帧数"
+                value={frames}
+                onChange={setFrames}
+                options={[
+                  { value: 50, label: '50 帧' },
+                  { value: 30001, label: '30,001 帧' },
+                ]}
+              />
+              {btn('shadow', '开始影子采集', true)}
+            </div>
           )}
         </>
       ) : (
@@ -769,11 +838,6 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
           </label>
           <div className="actions">{btn('inspect', '只读检查舵机', true)}</div>
         </>
-      )}
-      {!config.bench && (
-        <p className="step-note">
-          当前默认离线。台架访问需通过 ./mb console --bench 启动，逐项确认后才可访问指定设备。
-        </p>
       )}
       <div id="task-result" role="status">
         {running && <p className="notice">任务执行中，请保持设备连接…</p>}
@@ -843,7 +907,7 @@ type Diff = {
   reset_imu: boolean
 }
 function Editor({ p }: { p: Profile }) {
-  const { joint, scope, setProfile, isCurrentProfile, setConfig, drafts, saveDrafts: save } = useStation()
+  const { joint, scope, setProfile, isCurrentProfile, drafts, saveDrafts: save } = useStation()
   const { notify, show } = useFeedback()
   const [step, go] = useState<Step>('axis')
   const key = step === 'axis' ? joint.name : step
@@ -908,7 +972,6 @@ function Editor({ p }: { p: Profile }) {
     if (!isCurrentProfile(p)) return
     const updated = await api<Profile>('edit', { ...req, commit: true })
     if (updated.revision !== preview.revision) throw Error('保存后摘要与预览不符，请重新核对')
-    setConfig((c) => (c.units.includes(updated.unit) ? c : { ...c, units: c.units.concat(updated.unit) }))
     if (!isCurrentProfile(p)) return
     save((d) => {
       if (restoring) return {}
@@ -965,7 +1028,7 @@ export function Bench() {
   const { config, profile, setProfile } = useStation()
   const [error, setError] = useState('')
   useEffect(() => {
-    if (profile || config.read_only || config.lab) return
+    if (profile || !config.bench) return
     const controller = new AbortController()
     api<Profile>('profile', { unit: 'robot-01' }, { signal: controller.signal })
       .then((record) => setProfile((old) => old ?? record))
@@ -973,10 +1036,12 @@ export function Bench() {
         if (!controller.signal.aborted) setError(message(e))
       })
     return () => controller.abort()
-  }, [profile, setProfile, config.read_only, config.lab])
-  if (config.lab)
-    return <div className="notice">训练模式不读取或修改逐机档案。结束训练后请使用 make console。</div>
+  }, [profile, setProfile, config.bench])
   if (config.read_only) return <div className="notice">只读模式不读取或修改逐机档案。</div>
+  if (!config.bench)
+    return (
+      <div className="notice">仿真专用模式不读取或修改逐机档案。请使用 make console 打开完整中控台。</div>
+    )
   return profile ? (
     <Editor key={profile.unit} p={profile} />
   ) : (

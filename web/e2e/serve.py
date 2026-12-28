@@ -5,6 +5,7 @@ import signal
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from mb.console.server import server
 from mb.demo import demo
@@ -68,9 +69,13 @@ if __name__ == "__main__":
         directory = Path(folder)
         mode = sys.argv[1]
         fixture(directory, mode)
-        with server(
-            0, directory, read_only=mode == "readonly", lab=mode in {"no_torch", "lab"}
-        ) as http:
+        # Even a confirmed request cannot reach a host bus from a browser test.
+        with (
+            patch("mb.console.bench.doctor", return_value={"issues": ["离线测试，未连接设备"]}),
+            server(
+                0, directory, read_only=mode == "readonly", lab=mode == "lab", bench=mode == "bench"
+            ) as http,
+        ):
             # Server.__exit__ closes both real-time control and the training
             # process group before the temporary run directory is removed.
             print(f"http://127.0.0.1:{http.server_port}", flush=True)

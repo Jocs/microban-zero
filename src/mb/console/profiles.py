@@ -29,6 +29,7 @@ IDENTITY = BOARD_FIELDS | {
     "sync_read_verified",
 }
 UNIT = r"[\w-]{1,48}"
+RESERVED = {"assets", "browser", "lab", "training"}
 REVISION = r"[a-f0-9]{64}"
 
 
@@ -161,12 +162,10 @@ class Profiles:
         self.lock = threading.RLock()
 
     def base(self, unit):
-        if (
-            not isinstance(unit, str)
-            or not re.fullmatch(UNIT, unit)
-            or unit in ("assets", "browser")
-        ):
+        if not isinstance(unit, str) or not re.fullmatch(UNIT, unit):
             raise ValueError("档案名限 1–48 位文字、数字、下划线或短横线")
+        if unit.casefold() in RESERVED:
+            raise ValueError("该名称为系统目录保留，请更换档案名")
         return local(self.root, unit)
 
     def units(self):
@@ -175,7 +174,7 @@ class Profiles:
                 p.parent.name
                 for mask in ("*/draft.json", "*/calibration.json")
                 for p in listed(self.root, mask)
-                if re.fullmatch(UNIT, p.parent.name)
+                if re.fullmatch(UNIT, p.parent.name) and p.parent.name.casefold() not in RESERVED
             }
         )
 

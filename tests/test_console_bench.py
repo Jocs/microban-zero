@@ -91,7 +91,9 @@ def test_unsigned_invalid_calibration_cannot_pass(tmp_path, field, bad):
         app.profiles.sign("unit", saved["revision"], "left_ankle")
 
 
-@pytest.mark.parametrize("unit", ["../../x", "/tmp", "assets", "a/b", "..", ".ssh", ""])
+@pytest.mark.parametrize(
+    "unit", ["../../x", "/tmp", "assets", "lab", "Lab", "TRAINING", "a/b", "..", ".ssh", ""]
+)
 def test_profile_path_guards(tmp_path, unit):
     with pytest.raises(ValueError):
         Console(tmp_path).call("profile", unit=unit)
@@ -167,15 +169,112 @@ def hardware(tmp_path, monkeypatch, calibrated):
         app,
         chip,
         serial,
-        dict(unit="fixture", expected=profiles.revision(calibrated), confirm=True),
+        dict(unit="fixture", expected=profiles.revision(calibrated)),
     )
+
+
+def confirmed(app, **request):
+    prompt = app.call("benchprepare", **request)
+    return app.call("bench", ticket=prompt["ticket"], confirm=True, **request)
+
+
+def test_unified_one_time_diagnostic(hardware, tmp_path, monkeypatch):
+    restricted, chip, serial, args = hardware
+    app = Console(tmp_path)
+    request = dict(args, task="probe")
+    try:
+        for task in bench.DEVICE_TASKS:
+            with pytest.raises(ValueError, match="未授权"):
+                app.call("bench", **args, task=task, confirm=True)
+        prompt = app.call("benchprepare", **request)
+        ticket = prompt["ticket"]
+        assert prompt["expires_in"] == 60 and not chip.reads and not serial.tx
+        assert ticket not in str(app.call("config")) + str(app.call("journal"))
+        with pytest.raises(ValueError, match="未授权"):
+            restricted.call("bench", **request, ticket=ticket, confirm=True)
+        with pytest.raises(ValueError, match="未授权"):
+            app.call("bench", **request, ticket="incorrect", confirm=True)
+        assert not chip.reads and not chip.writes
+        assert app.call("bench", **request, ticket=ticket, confirm=True)["matches_bmi088"]
+        assert chip.reads and not chip.writes
+        count = len(chip.reads)
+        with pytest.raises(ValueError, match="未授权"):
+            app.call("bench", **request, ticket=ticket, confirm=True)
+        assert len(chip.reads) == count
+        monkeypatch.setattr(bench, "CONFIRM_SECONDS", 0)
+        with pytest.raises(ValueError, match="已过期"):
+            confirmed(app, **request)
+        assert len(chip.reads) == count
+    finally:
+        app.close()
+
+
+def test_confirmed_device_operation_blocks_training_across_consoles(
+    hardware, tmp_path, monkeypatch
+):
+    _, chip, serial, args = hardware
+    app, other = Console(tmp_path), Console(tmp_path)
+
+    def check_lock(*_):
+        for console in (app, other):
+            with pytest.raises(ValueError, match="已有任务"):
+                console.call(
+                    "labstart",
+                    request_id="9" * 32,
+                    task="trial",
+                    clip=dict(id="sample", version=1),
+                    confirm=True,
+                )
+            with pytest.raises(ValueError, match="已有任务"):
+                console.call("start")
+        return {"matches_bmi088": True}
+
+    monkeypatch.setattr(bench, "invoke", check_lock)
+    try:
+        assert confirmed(app, task="probe", **args)["matches_bmi088"]
+        assert not chip.reads and not serial.tx and not app.lab.folder.exists()
+        assert other.call("benchprepare", task="probe", **args)["ticket"]
+    finally:
+        app.close()
+        other.close()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        dict(confirm=1),
+        dict(confirm=False),
+        dict(task="probe"),
+        dict(ids=[16]),
+        dict(unit="different"),
+        dict(expected="stale"),
+    ],
+)
+def test_device_confirmation_binds_every_field(hardware, change):
+    app, chip, serial, args = hardware
+    request = dict(args, task="inspect", ids=[15])
+    ticket = app.call("benchprepare", **request)["ticket"]
+    with pytest.raises(ValueError, match="未授权"):
+        app.call("bench", ticket=ticket, **(dict(request, confirm=True) | change))
+    with pytest.raises(ValueError, match="未授权"):
+        app.call("bench", ticket=ticket, **request, confirm=True)
+    assert not serial.tx and not chip.reads and not chip.writes
+
+
+def test_recheck_revision_after_device_confirmation(hardware):
+    app, chip, serial, args = hardware
+    ticket = app.call("benchprepare", task="probe", **args)["ticket"]
+    app.profiles.edit("fixture", args["expected"], "identity", {"bus": None}, commit=True)
+    with pytest.raises(ValueError, match="档案已变化"):
+        app.call("bench", task="probe", **args, ticket=ticket, confirm=True)
+    assert not chip.reads and not chip.writes and not serial.tx
 
 
 def test_board_binding_and_dependency_invalidation(hardware):
     app, chip, _, args = hardware
     result = app.call("bench", task="board", **args)
     assert result["result"] == "MATCH" and not chip.reads
-    result = app.call("bench", task="identify", **args)
+    result = confirmed(app, task="identify", **args)
     assert result["chip_ids"] == imu.CHIP_IDS and not chip.writes
     assert len(result["hat_evidence_sha256"]) == 64
     signed = app.profiles.sign("fixture", args["expected"], "all")
@@ -198,7 +297,7 @@ def test_restored_review_needs_fresh_confirmation(hardware):
     assert restored["revision"] == original and not restored["signed"]
     assert (app.profiles.base("fixture") / f"reviewed-all-{original}.json").is_file()
     with pytest.raises(ValueError, match="整机未复核"):
-        app.call("bench", task="shadow", **args)
+        confirmed(app, task="shadow", **args)
     assert not chip.writes and not serial.tx
     assert app.profiles.sign("fixture", original, "all")["signed"] == ["all"]
 
@@ -206,7 +305,7 @@ def test_restored_review_needs_fresh_confirmation(hardware):
 def test_pose_captures_are_bound_to_board(hardware, monkeypatch):
     app, _, _, args = hardware
     monkeypatch.setattr(imu, "time", Clock())
-    app.call("bench", task="pose", pose="posz", **args)
+    confirmed(app, task="pose", pose="posz", **args)
     original = app.profiles.view("fixture")
     assert original["poses"] == ["posz"]
     changed = app.profiles.edit("fixture", args["expected"], "head", dict(id=None), commit=True)
@@ -230,21 +329,21 @@ def test_subassembly_review_never_unlocks_rest(hardware):
         not signed["audits"]["all"]["whole_body_audit"] and not signed["record"]["motion_enabled"]
     )
     with pytest.raises(ValueError, match="整机未复核"):
-        app.call("bench", task="shadow", **(args | {"expected": partial["revision"]}))
+        confirmed(app, task="shadow", **(args | {"expected": partial["revision"]}))
 
 
 def test_board_and_live_chip_mismatch_before_initialization(hardware):
     app, chip, serial, args = hardware
     chip.reg[imu.ACC, 0] = 99
-    assert not app.call("bench", task="probe", **args)["matches_bmi088"]
+    assert not confirmed(app, task="probe", **args)["matches_bmi088"]
     with pytest.raises(ValueError, match="身份不符"):
-        app.call("bench", task="static", **args)
+        confirmed(app, task="static", **args)
     board = app.profiles.base("fixture") / "hat/board.json"
     record = json.loads(board.read_text())
     record["silkscreen"] = "ASE01187-D1"
     save(board, record)
     with pytest.raises(ValueError, match="D1"):
-        app.call("bench", task="static", **args)
+        confirmed(app, task="static", **args)
     assert not chip.writes and not serial.tx
 
 
@@ -252,9 +351,9 @@ def test_console_read_only_transport_and_unknown_firmware(hardware):
     app, _, serial, args = hardware
     for ids, unique in [([], False), ([15, 15], True), ([15, 16], False), ([0, 88], True)]:
         with pytest.raises(ValueError):
-            app.call("bench", task="inspect", ids=ids, unique=unique, **args)
+            confirmed(app, task="inspect", ids=ids, unique=unique, **args)
     assert not serial.tx
-    out = app.call("bench", task="inspect", ids=[15, 16], unique=True, **args)
+    out = confirmed(app, task="inspect", ids=[15, 16], unique=True, **args)
     assert out["result"] == "CAPTURED" and [d["id"] for d in out["actual"]] == [15, 16]
     assert all(p[4] in (2, 130) for p in serial.tx)
     run = app.config()["runs"][0]
@@ -263,27 +362,27 @@ def test_console_read_only_transport_and_unknown_firmware(hardware):
     assert page["details"]["ids"] == [15, 16] and "q" not in page["frames"][-1]
     assert page["events"][-1]["ids"] == [15, 16]
     serial.fw = 99
-    out = app.call("bench", task="inspect", ids=[15], **args)
+    out = confirmed(app, task="inspect", ids=[15], **args)
     assert out["actual"][0]["interpretation"] == "UNVERIFIED"
     serial.truncate = True
     with pytest.raises(ValueError, match="残包"):
-        app.call("bench", task="inspect", ids=[15], **args)
+        confirmed(app, task="inspect", ids=[15], **args)
     assert any(r["result"] == "FAIL" for r in app.config()["runs"])
 
 
 def test_shadow_rejects_mock_and_no_default_access(hardware, tmp_path):
     app, chip, serial, args = hardware
     with pytest.raises(ValueError, match="未授权"):
-        Console(tmp_path).call("bench", task="probe", **args)
+        Console(tmp_path).call("bench", task="probe", confirm=True, **args)
     with pytest.raises(ValueError, match="未授权"):
-        app.call("bench", task="probe", **(args | {"confirm": False}))
+        app.call("bench", task="probe", confirm=False, **args)
     with pytest.raises(ValueError, match="不支持"):
         app.call("bench", task="write", **args)
     app.profiles.sign("fixture", args["expected"], "all")
     export(app.runs / "training/export/policy")
     policy = app.call("evidence")["policies"][0]
     with pytest.raises(ValueError, match="PPO"):
-        app.call("bench", task="shadow", policy=policy["id"], **args)
+        confirmed(app, task="shadow", policy=policy["id"], **args)
     assert not chip.reads and not serial.tx
 
 
@@ -295,7 +394,7 @@ def test_shadow_rejects_changed_policy_before_device_access(hardware, monkeypatc
         bench, "check_export", lambda *args: dict(shadow_candidate=True, hash="new")
     )
     with pytest.raises(ValueError, match="策略摘要已变化"):
-        app.call("bench", task="shadow", policy="selected", model_sha256="old", **args)
+        confirmed(app, task="shadow", policy="selected", model_sha256="old", **args)
     assert not chip.reads and not serial.tx
 
 
@@ -332,7 +431,7 @@ def test_multiframe_shadow_feedback_is_reassociated_by_id(tmp_path, calibrated, 
 def test_pose_bench_and_reflected_axes(hardware, monkeypatch):
     app, chip, _, args = hardware
     monkeypatch.setattr(imu, "time", Clock())
-    out = app.call("bench", task="pose", pose="posz", **args)
+    out = confirmed(app, task="pose", pose="posz", **args)
     assert out["actual"]["samples"] >= 100 and chip.writes
     root = profiles.pose_folder(app.profiles.base("fixture"), app.profiles.current("fixture"))
     assert (root / "posz.jsonl").is_file()

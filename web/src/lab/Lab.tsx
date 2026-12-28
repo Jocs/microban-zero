@@ -412,9 +412,9 @@ function Home({ info }: { info: Info }) {
           <Panel icon={ShieldCheck} title="公开记录与回放">
             <div className="pad lab-stack">
               <p>
-                当前模式仅可查看已有实验与公开回放。要编辑动作或运行训练，请先结束当前服务，再在项目根目录启动训练台。
+                当前模式仅可查看公开实验与回放。要编辑动作或运行训练，请在项目根目录启动完整中控台。
               </p>
-              <pre>make lab-setup{String.fromCharCode(10)}make lab</pre>
+              <pre>make console</pre>
               <Button icon={History} onClick={() => replay()}>
                 打开实验记录
               </Button>
@@ -587,7 +587,7 @@ export function Lab() {
   return (
     <div className="lab">
       {info.issue && <div className="notice bad">{info.issue}</div>}
-      {!info.training && (
+      {info.enabled && !info.training && (
         <div className="notice">
           还没有训练环境，已有回放仍可查看。请执行 <code>make lab-setup</code>
           <Button className="small" onClick={() => navigator.clipboard.writeText('make lab-setup')}>
@@ -622,7 +622,7 @@ export function Lab() {
             <Library />
           )
         ) : (
-          <div className="notice">动作库仅限本地训练模式。请执行 make lab 启动。</div>
+          <div className="notice">当前模式不开放私人动作库。请使用 make console 打开完整中控台。</div>
         )
       ) : (
         <Replay />

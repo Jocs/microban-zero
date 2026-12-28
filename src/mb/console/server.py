@@ -52,12 +52,14 @@ READ = {
 class Console:
     def __init__(self, root, *, bench=False, read_only=False, lab=False):
         if sum(map(bool, (bench, read_only, lab))) > 1:
-            raise ValueError("训练、台架和只读模式互斥")
-        self.lab = Lab(root, lab)
+            raise ValueError("仿真专用、台架专用和只读模式互斥")
+        # The optional flags restrict the default console. Enabling the bench
+        # workspace never authorizes a device request on its own.
+        self.lab = Lab(root, not (bench or read_only))
         self.runs = local(root, "runs")
         self.profiles = Profiles(local(root, "local"))
         self.live = Simulation(self.runs)
-        self.bench = Bench(self.runs, self.profiles, bench and not read_only)
+        self.bench = Bench(self.runs, self.profiles, not (lab or read_only))
         self.read_only = read_only
         self.task = threading.Lock()
         self.token = secrets.token_hex(32)
@@ -87,7 +89,6 @@ class Console:
             read_only=self.read_only,
             bench=self.bench.enabled,
             lab=self.lab.enabled,
-            units=[] if self.read_only or self.lab.enabled else self.profiles.units(),
             runs=history.runs(self.runs),
             running=self.live.running,
         )
@@ -106,8 +107,15 @@ class Console:
                 raise ValueError(
                     "本地读写失败，请检查磁盘空间与目录权限，保留当前编辑后重试"
                 ) from exc
-        if self.lab.enabled and op in {"profile", "edit", "sign", "bench"}:
-            raise PermissionError("训练模式隔离逐机档案与设备，请使用普通中控台")
+        if not self.bench.enabled and op in {
+            "units",
+            "profile",
+            "edit",
+            "sign",
+            "bench",
+            "benchprepare",
+        }:
+            raise PermissionError("仿真专用模式禁止访问逐机档案和设备")
         if op == "config":
             return self.config()
         if op == "list":
@@ -140,13 +148,15 @@ class Console:
             return dict(running=self.live.running)
         if op == "command":
             return self.live.command(**params)
+        if op == "units":
+            return self.profiles.units()
         if op == "profile":
             profile = self.profiles.view(**params)
             self.note("profile", "OK", revision=profile["revision"])
             return profile
         if op == "journal":
             return dict(rows=list(self.journal), error=self.log_error)
-        if op not in ("start", "generate", "edit", "sign", "bench"):
+        if op not in ("start", "generate", "edit", "sign", "bench", "benchprepare"):
             raise ValueError("未知操作")
         if not self.task.acquire(blocking=False):
             raise ValueError("已有任务执行中，请等待结果")
@@ -172,6 +182,7 @@ class Console:
                 fd = exclusive(self.runs.parent)
                 result = {
                     "bench": self.bench.run,
+                    "benchprepare": self.bench.prepare,
                     "edit": self.profiles.edit,
                     "sign": self.profiles.sign,
                 }[op](**params)
@@ -233,6 +244,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def headers_for(self, size, mime, status=200, compressed=False):
         self.send_response(status)
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self.send_header("Content-Length", str(size))
         self.send_header("Content-Type", mime)
         self.send_header("Cache-Control", "no-store")
@@ -371,12 +384,12 @@ def serve(port, **kwargs):
     try:
         listener = server(7819 if port is None else port, **kwargs)
     except OSError as exc:
-        if exc.errno != errno.EADDRINUSE or port is not None or not kwargs.get("lab"):
+        if exc.errno != errno.EADDRINUSE or port is not None:
             raise
-        print("默认端口 7819 已在使用，将为本地训练台另选空闲端口。", flush=True)
+        print("默认端口 7819 已在使用，将为中控台另选空闲端口。", flush=True)
         listener = server(0, **kwargs)
     with listener as http:
-        route = "#lab" if http.app.lab.enabled else ""
+        route = "#lab" if kwargs.get("lab") else "#bench" if kwargs.get("bench") else ""
         print(
             f"Microban Zero · http://127.0.0.1:{http.server_port}/{route} · Ctrl+C 退出", flush=True
         )

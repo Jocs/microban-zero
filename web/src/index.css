@@ -1946,6 +1946,19 @@
   #worksheet .step-note {
     margin: 18px 0 0;
   }
+  #worksheet .device-access {
+    display: flex;
+    gap: 9px;
+    line-height: 1.6;
+    margin-bottom: 18px;
+  }
+  #worksheet .device-access:first-child {
+    margin-top: 0;
+  }
+  .device-access svg {
+    flex: none;
+    margin-top: 2px;
+  }
   .issues {
     margin: 16px 0;
     max-height: 480px;

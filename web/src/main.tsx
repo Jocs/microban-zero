@@ -39,7 +39,7 @@ import { Viewer } from './viewer/Viewer'
 import { sim } from './simulation'
 import './index.css'
 import { Lab, LabTools } from './lab/Lab'
-import { LabProvider, LabStrip, ActiveJob } from './lab/context'
+import { LabProvider, LabStrip, ActiveJob, useLab } from './lab/context'
 import './lab/lab.css'
 
 const nav = [
@@ -59,7 +59,8 @@ type Doctor = {
   load_1m?: number
 }
 function useChecks() {
-  const { config, profile: p, setPlaying } = useStation()
+  const { config, page, profile, setPlaying } = useStation()
+  const p = page === 'lab' ? undefined : profile
   const { show } = useFeedback()
   return async () => {
     sim.end()
@@ -71,7 +72,11 @@ function useChecks() {
         d.issues.length ? '受阻' : '通过',
         d.issues.join(' · ') || `Python ${d.python} · ${d.system}`,
       ],
-      ['设备与权限', '未执行', config.bench ? '台架页指定节点后单独核对' : '默认离线，未打开任何设备'],
+      [
+        '设备与权限',
+        '未执行',
+        config.bench ? '自检未打开任何设备。台架诊断需逐次确认' : '当前模式禁用台架访问',
+      ],
       ['C1 与实机反馈', '未执行', '需核对板号、双读凭据和逐轴身份'],
       [
         '实测标定',
@@ -105,9 +110,10 @@ function useChecks() {
   }
 }
 function Generate({ tools }: { tools: ReturnType<typeof useGeneration> }) {
-  const { generate, config, live, task } = tools
+  const { generate, config, live, active, task } = tools
   if (location.hash === '#lab') return <p>训练页仅运行离线仿真。</p>
   if (config.read_only) return <p>只读模式。用 make demo 或 make simulate 生成记录后刷新。</p>
+  if (active) return <p>训练台任务结束后可创建新的离线演示。</p>
   if (live) return <p>结束仿真后可创建新的离线演示。</p>
   return (
     <div className="actions">
@@ -122,11 +128,13 @@ function Generate({ tools }: { tools: ReturnType<typeof useGeneration> }) {
 }
 function useGeneration() {
   const { generate, config, live } = useStation()
+  const { active } = useLab()
   const { close } = useFeedback()
   return {
     generate,
     config,
     live,
+    active,
     task: async (request: Promise<void>) => {
       close()
       await request
@@ -148,13 +156,13 @@ function Help({ tools }: { tools: ReturnType<typeof useGeneration> }) {
       </p>
       <h3>台架与标定</h3>
       <p>
-        先结束实时仿真，按实物创建档案。所有资料保存在本机。板卡附件与各组姿态要求见
-        docs/diagnostics.md。实机运动未开放。
+        先结束训练或实时仿真，再按实物创建档案。保存设备节点后，在「板卡与设备」或「IMU
+        台架」选择诊断，核对档案和节点并单次确认。实机运动未开放。
       </p>
       <h3>本地训练</h3>
       <p>
-        用 make lab
-        开启仿真训练。可以先在动作编辑中打开浅蹲示例，再试跑或训练。采样带有探索噪声，策略评估在独立仿真中关闭探索。空格仅暂停画面，训练需要单独暂停或停止。
+        在「训练」打开浅蹲示例，先试跑，再训练。首次训练前用 make lab-setup
+        安装依赖，在页面点击「重新检查」。空格仅暂停画面，训练需要单独暂停或停止。
       </p>
       <h3>创建新记录</h3>
       <Generate tools={tools} />
@@ -210,7 +218,9 @@ function Header() {
   const current = cal
     ? config.read_only
       ? '只读模式'
-      : '标定草稿'
+      : config.bench
+        ? '标定草稿'
+        : '仅仿真'
     : live
       ? online
         ? '实时仿真'
@@ -338,6 +348,7 @@ function Header() {
 function Alerts() {
   const block = useBlockDetails()
   const tools = useGeneration()
+  const { active } = useLab()
   const {
     browsing,
     frame: f,
@@ -350,7 +361,17 @@ function Alerts() {
     page,
     config,
   } = useStation()
-  if (page === 'bench' && config.running)
+  if (page === 'bench' && config.bench && active)
+    return (
+      <div className="notice flex-wrap">
+        <TriangleAlert size={18} />
+        训练台有未结束的任务，暂时不能保存标定或访问设备。
+        <a className="underline" href="#lab">
+          返回训练
+        </a>
+      </div>
+    )
+  if (page === 'bench' && config.bench && (config.running || live))
     return (
       <div className="notice flex-wrap">
         <TriangleAlert size={18} />

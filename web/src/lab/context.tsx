@@ -288,7 +288,7 @@ function useLabState() {
     setLast,
     recheck: () => reload((n) => n + 1),
     start,
-    busy,
+    busy: busy || config.running,
   }
 }
 type JobState = Pick<Item, 'run_id' | 'state' | 'updated' | 'task'>

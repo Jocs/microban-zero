@@ -8,7 +8,7 @@ async function capture(page: Page, name: string) {
 }
 test('训练台 · 真实示例、拖动改时、草稿和两组自由基座试跑', async ({ page, boot }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
-  await boot('lab', 'lab')
+  await boot('empty', 'lab')
   await expect(page.locator('.rig')).toHaveAttribute('data-renderer', /cad|skeleton/)
   await capture(page, 'work-home')
   await button(page, '打开浅蹲示例').click()
@@ -85,7 +85,7 @@ test('训练台 · 真实示例、拖动改时、草稿和两组自由基座试�
 })
 test('训练台 · 冻结动作、监看真实采样、跨页恢复、暂停继续与保存停止', async ({ page, boot }) => {
   test.setTimeout(95000)
-  await boot('lab', 'lab')
+  await boot('empty', 'lab')
   test.skip(await button(page, '快速验证训练').isDisabled(), '需要 make lab-setup')
   await button(page, '打开浅蹲示例').click()
   await page.getByLabel('动作名称').fill('蹲起 A')
@@ -137,13 +137,16 @@ test('训练台 · 冻结动作、监看真实采样、跨页恢复、暂停继�
   await expect(button(page, '标准导出')).toHaveCount(0)
 })
 
-test('训练台 · 普通与只读模式隔离私人草稿，缺训练依赖仍可编辑、试跑和查阅', async ({ page, boot }) => {
-  for (const mode of ['empty', 'readonly'] as const) {
+test('训练台 · 受限模式隔离私人数据，缺训练依赖仍可编辑、试跑和查阅', async ({ page, boot }) => {
+  await boot('lab', 'bench')
+  await expect(page.locator('main')).toContainText('仿真专用模式')
+  await expect(page.locator('#open-profile')).toHaveCount(0)
+  for (const mode of ['bench', 'readonly'] as const) {
     await boot(mode, 'lab')
     await expect(page.locator('.lab')).toContainText('公开记录与回放')
     await expect(button(page, '开始训练')).toHaveCount(0)
     await button(page, '动作编辑').click()
-    await expect(page.locator('.lab')).toContainText('动作库仅限本地训练模式')
+    await expect(page.locator('.lab')).toContainText('不开放私人动作库')
     await button(page, '回放对比').click()
     await expect(page.locator('.lab')).toContainText('没有匹配的记录')
   }
@@ -162,7 +165,7 @@ test('训练台 · 普通与只读模式隔离私人草稿，缺训练依赖仍�
 })
 
 test('训练台 · 关键帧联动、非法改时、校验、延长节奏、复制与 JSON 往返', async ({ page, boot }) => {
-  await boot('lab', 'lab')
+  await boot('empty', 'lab')
   await button(page, '打开浅蹲示例').click()
   const target = page.getByLabel('目标角度')
   const input = page.getByLabel('关键帧位置')
@@ -223,7 +226,7 @@ test('训练台 · 关键帧联动、非法改时、校验、延长节奏、复�
 })
 
 test('训练台 · 训练菜单只列已保存的版本，短动作的头部轨道仅供试跑', async ({ page, boot }) => {
-  await boot('lab', 'lab')
+  await boot('empty', 'lab')
   await button(page, '打开浅蹲示例').click()
   await page.getByLabel('动作名称').fill('浅蹲正式版')
   await button(page, '保存新版本').click()
@@ -273,7 +276,7 @@ test('训练台 · 训练菜单只列已保存的版本，短动作的头部轨�
 })
 
 test('训练台 · 双标签页草稿冲突、保留本地修改、另存、重载和恢复历史版本', async ({ page, boot, context }) => {
-  const url = await boot('lab', 'lab')
+  const url = await boot('empty', 'lab')
   await button(page, '打开浅蹲示例').click()
   await page.getByLabel('动作名称').fill('初稿')
   await button(page, '保存新版本').click()
@@ -309,7 +312,7 @@ test('训练台 · 双标签页草稿冲突、保留本地修改、另存、重�
 })
 
 test('训练台 · 从已发布版本另存时保留原有草稿', async ({ page, boot }) => {
-  await boot('lab', 'lab')
+  await boot('empty', 'lab')
   await button(page, '打开浅蹲示例').click()
   await page.getByLabel('动作名称').fill('可训练版本')
   await button(page, '保存新版本').click()
@@ -331,7 +334,7 @@ test('训练台 · 从已发布版本另存时保留原有草稿', async ({ page
 })
 
 test('训练台 · 保存新版本等待正在写入的草稿，不覆盖较新的输入', async ({ page, boot }) => {
-  await boot('lab', 'lab')
+  await boot('empty', 'lab')
   await button(page, '打开浅蹲示例').click()
   let unblock!: () => void
   const blocked = new Promise<void>((resolve) => {
@@ -362,7 +365,7 @@ test('训练台 · 保存新版本等待正在写入的草稿，不覆盖较新�
 })
 
 test('训练台 · 两个标签页同时确认只创建一个任务，关闭一个仍能完成', async ({ page, context, boot }) => {
-  const url = await boot('lab', 'lab')
+  const url = await boot('empty', 'lab')
   test.skip(await button(page, '快速验证训练').isDisabled(), '需要 make lab-setup')
   const other = await context.newPage()
   try {
@@ -389,7 +392,7 @@ test('训练台 · 两个标签页同时确认只创建一个任务，关闭一�
 
 test('仿真操控 · 训练互斥，隐藏页面停止轮询，滞后与重连保留最后可信帧', async ({ page, boot }) => {
   test.setTimeout(85000)
-  await boot('lab', 'control')
+  await boot('empty', 'control')
   await page.locator('#start').click()
   await expect(page.locator('#sim-state')).toHaveText('DISARMED')
   await page.locator('nav a[href="#lab"]').click()
@@ -444,6 +447,11 @@ test('仿真操控 · 训练互斥，隐藏页面停止轮询，滞后与重连�
   await nav(page, 'control')
   await expect(page.locator('#start')).toBeDisabled()
   await expect(page.locator('#instructions')).toContainText('训练台有任务运行')
+  await nav(page, 'bench')
+  await expect(page.locator('#alerts')).toContainText('暂时不能保存标定或访问设备')
+  await expect(page.locator('#save')).toBeDisabled()
+  await page.locator('[data-tab="identity"]').click()
+  await expect(page.locator('[data-task="template"]')).toBeDisabled()
   await nav(page, 'lab')
   await expect(stamp).toHaveAttribute('data-state', '实时采样')
   await button(page, '暂停训练').click()
@@ -464,7 +472,7 @@ test('仿真操控 · 训练互斥，隐藏页面停止轮询，滞后与重连�
 
 test('训练台 · 指定站立检查点，标准导出、独立零速、短矩阵、关联证据和复测', async ({ page, boot }) => {
   test.setTimeout(115000)
-  await boot('lab', 'lab')
+  await boot('empty', 'lab')
   test.skip(await button(page, '快速验证训练').isDisabled(), '需要 make lab-setup')
   await button(page, '快速验证训练').click()
   await page.locator('#confirm').click()
@@ -512,7 +520,7 @@ test('训练台 · 指定站立检查点，标准导出、独立零速、短矩�
 test('训练台 · 速度课程真实采样、越限定位与两个检查点同步回放', async ({ page, boot, browserName }) => {
   test.skip(browserName !== 'chromium' && !process.env.MB_LAB_LONG, '长课程另设 MB_LAB_LONG=1 验证 WebKit')
   test.setTimeout(135000)
-  await boot('lab', 'lab')
+  await boot('empty', 'lab')
   test.skip(await button(page, '开始训练').isDisabled(), '需要 make lab-setup')
   await choose(page, 'lab-task', '慢走与转向')
   await button(page, '开始训练').click()
@@ -565,7 +573,7 @@ test('训练台 · 速度课程真实采样、越限定位与两个检查点同�
 test('训练台 · 原版浅蹲的最佳轮、最后一轮与全组对照', async ({ page, boot }) => {
   test.skip(!process.env.MB_LAB_LONG, '完整 512 轮跟踪实验由 MB_LAB_LONG=1 启用')
   test.setTimeout(135000)
-  await boot('lab', 'lab')
+  await boot('empty', 'lab')
   test.skip(await button(page, '开始训练').isDisabled(), '需要 make lab-setup')
   await button(page, '打开浅蹲示例').click()
   await button(page, '训练此动作').click()
@@ -607,7 +615,7 @@ test('训练台 · 原版浅蹲的最佳轮、最后一轮与全组对照', asyn
 
 test('训练台 · 原机资源查阅、自检、官方策略与原机独立回放', async ({ page, boot }) => {
   test.setTimeout(65000)
-  await boot('lab', 'lab')
+  await boot('empty', 'lab')
   await button(page, '模型与来源').click()
   await expect(page.locator('#modal-body')).toContainText('估算')
   await expect(page.locator('#modal-body')).toContainText('make lab-original')
@@ -661,7 +669,7 @@ test('训练台 · 桌面与窄屏布局、折叠关节工具、双画面和骨�
     }
   }
   await page.route('**/mesh', (route) => route.abort())
-  await boot('lab', 'lab')
+  await boot('empty', 'lab')
   await expect(page.locator('.rig')).toHaveAttribute('data-renderer', 'skeleton')
   await check('home')
   await button(page, '打开浅蹲示例').click()

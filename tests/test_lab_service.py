@@ -32,7 +32,11 @@ def uid():
     return uuid.uuid4().hex
 
 
-def test_default_lab_port_does_not_displace_a_running_console(monkeypatch, tmp_path, capsys):
+@pytest.mark.parametrize(
+    ("flags", "route"),
+    [([], "/"), (["--lab"], "/#lab"), (["--bench"], "/#bench"), (["--read-only"], "/")],
+)
+def test_default_console_port_and_route(monkeypatch, tmp_path, capsys, flags, route):
     from mb.__main__ import main
     from mb.console import server as service
 
@@ -49,14 +53,11 @@ def test_default_lab_port_does_not_displace_a_running_console(monkeypatch, tmp_p
 
     monkeypatch.setattr(service, "server", bind)
     monkeypatch.setattr(service.signal, "signal", lambda *_: None)
-    main(["console", "--lab"])
+    main(["console", *flags])
     out = capsys.readouterr().out
-    assert "7819 已在使用" in out and "/#lab" in out and calls == [7819, 0]
+    assert "7819 已在使用" in out and f"{route} · Ctrl+C" in out and calls == [7819, 0]
     calls.clear()
-    assert main(["console", "--lab", "--port", "7819"]) == 1
-    assert calls == [7819]
-    calls.clear()
-    assert main(["console"]) == 1
+    assert main(["console", *flags, "--port", "7819"]) == 1
     assert calls == [7819]
 
 
@@ -200,7 +201,7 @@ def test_invalid_key_and_axis_contract(app):
             checked(c, tracking=True)
 
 
-@pytest.mark.parametrize("flags", [{}, dict(bench=True), dict(read_only=True)])
+@pytest.mark.parametrize("flags", [dict(bench=True), dict(read_only=True)])
 def test_access_modes(tmp_path, flags):
     other = Console(tmp_path, **flags)
     for op in lab.PRIVATE:
@@ -212,9 +213,8 @@ def test_access_modes(tmp_path, flags):
         other.call("lablist", kind="published")
     assert not other.call("labinfo")["enabled"]
     assert other.call("lablist")["total"] == 0
-    if flags:
-        with pytest.raises(ValueError, match="互斥"):
-            Console(tmp_path, lab=True, **flags)
+    with pytest.raises(ValueError, match="互斥"):
+        Console(tmp_path, lab=True, **flags)
     other.close()
 
 
@@ -225,14 +225,54 @@ def test_missing_environment_and_no_hardware(app, monkeypatch):
     monkeypatch.setattr(app.profiles, "units", forbid)
     monkeypatch.setattr(app.bench, "run", forbid)
     monkeypatch.setattr(environment, "ready", lambda: False)
-    for op in ("profile", "bench", "sign", "edit"):
+    for op in ("units", "profile", "bench", "benchprepare", "sign", "edit"):
         with pytest.raises(PermissionError):
             app.call(op)
-    assert not app.call("config")["units"]
+    assert not app.call("config")["bench"]
     assert not app.call("labinfo")["training"]
     with pytest.raises(ValueError, match="make lab-setup"):
         app.call("labstart", request_id=uid(), confirm=True, task="stand")
     assert app.call("labsave", clip=template()["clip"])["version"] == 1
+
+
+def test_unified_console_keeps_lab_jobs_separate_from_profiles(tmp_path, monkeypatch):
+    app = Console(tmp_path)
+    try:
+        p = app.call("profile", unit="robot-01")
+        edit = dict(
+            unit=p["unit"], expected=p["revision"], section="identity", fields={}, commit=True
+        )
+        app.call("edit", **edit)
+        assert app.call("units") == ["robot-01"]
+        draft = tmp_path / "local/robot-01/draft.json"
+        before = draft.read_bytes()
+
+        def forbid(*args, **kwargs):
+            pytest.fail("Training must not enumerate profiles or access a device")
+
+        for target, name in (
+            (app.profiles, "units"),
+            (app.profiles, "current"),
+            (app.bench, "run"),
+        ):
+            monkeypatch.setattr(target, name, forbid)
+        assert app.call("config")["lab"] and app.call("labinfo")["enabled"]
+        sample = app.call("labsave", clip=template()["clip"])
+        job = app.call(
+            "labstart",
+            request_id=uid(),
+            task="trial",
+            confirm=True,
+            clip=dict(id=sample["id"], version=1),
+        )
+        for op in ("start", "edit", "sign", "benchprepare", "bench"):
+            with pytest.raises(ValueError, match="已有任务"):
+                app.call(op, **(edit if op == "edit" else {}))
+        app.lab.thread.join(12)
+        assert app.call("labstatus", run_id=job["run_id"])["state"] == "completed"
+        assert draft.read_bytes() == before
+    finally:
+        app.close()
 
 
 def test_job_validation_and_budget(app):
@@ -293,36 +333,40 @@ def test_symlinks_and_unknown_paths(app, tmp_path):
     assert not list(target.iterdir())
 
 
-def test_http_token_origin_and_limits(tmp_path):
-    with server(0, tmp_path, lab=True) as http:
+@pytest.mark.parametrize("lab_only", [True, False])
+def test_http_token_origin_and_limits(tmp_path, lab_only):
+    with server(0, tmp_path, lab=lab_only) as http:
         thread = threading.Thread(target=http.serve_forever, daemon=True)
         thread.start()
         url = f"http://127.0.0.1:{http.server_port}"
 
+        # Reuse the client as a browser would after a rejected operation.
+        client = HTTPConnection("127.0.0.1", http.server_port, timeout=4)
+
         def send(op, body=b"{}", **headers):
-            client = HTTPConnection("127.0.0.1", http.server_port, timeout=4)
-            try:
-                client.request(
-                    "POST",
-                    "/api/" + op,
-                    body,
-                    headers={
-                        "Content-Type": "application/json",
-                        "Origin": url,
-                        "X-MB-Token": http.app.token,
-                        **headers,
-                    },
-                )
-                response = client.getresponse()
-                return response.status, response.read()
-            finally:
-                client.close()
+            client.request(
+                "POST",
+                "/api/" + op,
+                body,
+                headers={
+                    "Content-Type": "application/json",
+                    "Origin": url,
+                    "X-MB-Token": http.app.token,
+                    **headers,
+                },
+            )
+            response = client.getresponse()
+            assert response.will_close == (response.status >= 400)
+            return response.status, response.read()
 
         try:
             assert send("labinfo")[0] == 200
             assert send("labinfo", Origin="http://other.invalid")[0] == 403
             assert send("labinfo", Host="remote.invalid")[0] == 403
             assert send("lablist", **{"X-MB-Token": "invalid"})[0] == 403
+            assert send("benchprepare", Origin="http://other.invalid")[0] == 403
+            assert send("bench", **{"X-MB-Token": "invalid"})[0] == 403
+            assert send("units")[0] == (403 if lab_only else 200)
             assert send("labinfo", **{"Content-Type": "text/plain"})[0] == 400
             assert send("labstart", b" " * 32769)[0] == 413
             assert send("lab/start")[0] == 400
@@ -331,6 +375,7 @@ def test_http_token_origin_and_limits(tmp_path):
             assert send("labstart", b'{"task":"trial","command":"shell"}')[0] == 400
             assert not http.app.lab.folder.exists()
         finally:
+            client.close()
             http.shutdown()
             thread.join(3)
 

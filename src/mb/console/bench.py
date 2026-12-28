@@ -1,6 +1,7 @@
 """Guarded adapter to the same diagnostics as the CLI. No shell, scanning or servo writes."""
 
 import json
+import secrets
 import shutil
 import subprocess
 import sys
@@ -10,11 +11,14 @@ from pathlib import Path
 
 from mb.diagnostics import feetech, fixtures, hat
 from mb.joints import JOINTS, ROOT
-from mb.policy import physics_identity
+from mb.policy import digest, physics_identity
 
 from .evidence import check_export, exports
 from .files import document, local
 from .profiles import POSES, atomic, pose_folder, revision
+
+DEVICE_TASKS = {"probe", "identify", "inspect", "static", "pose", "shadow"}
+CONFIRM_SECONDS = 60
 
 
 def invoke(*args, timeout=15):
@@ -64,13 +68,58 @@ class Bench:
         self.root = root
         self.profiles = profiles
         self.enabled = enabled
+        # Console.task serializes preparation and consumption. A confirmation
+        # belongs to one exact request, never to every tab of the console.
+        self._pending = {}
 
-    def run(
+    def _record(self, unit, expected):
+        record = self.profiles.current(unit)
+        if revision(record) != expected:
+            raise ValueError("档案已变化，重新加载后再检查")
+        return record
+
+    @staticmethod
+    def _nodes(task, record):
+        need_bus = task != "inspect"
+        need_port = task in ("inspect", "shadow")
+        bus, port = record["bus"], record["port"]
+        if (need_bus and not bus) or (need_port and not port):
+            raise ValueError("请先保存本次任务需要的明确设备节点")
+        return bus if need_bus else None, port if need_port else None
+
+    def prepare(self, task, unit, expected, **options):
+        if not self.enabled or task not in DEVICE_TASKS:
+            raise ValueError("不支持该台架操作")
+        record = self._record(unit, expected)
+        self._nodes(task, record)
+        # Discard abandoned dialogs without keeping an unbounded request log.
+        if len(self._pending) >= 16:
+            self._pending.pop(next(iter(self._pending)))
+        ticket = secrets.token_hex(24)
+        self._pending[ticket] = (
+            time.monotonic() + CONFIRM_SECONDS,
+            digest(dict(task=task, unit=unit, expected=expected, **options)),
+        )
+        return dict(ticket=ticket, expires_in=CONFIRM_SECONDS)
+
+    def run(self, *, confirm=False, ticket=None, **request):
+        if request.get("task") in DEVICE_TASKS:
+            pending = self._pending.pop(ticket, None) if isinstance(ticket, str) else None
+            if (
+                not self.enabled
+                or confirm is not True
+                or not pending
+                or time.monotonic() >= pending[0]
+                or pending[1] != digest(request)
+            ):
+                raise ValueError("台架访问未授权或确认已过期，请重新核对本次操作")
+        return self._execute(**request)
+
+    def _execute(
         self,
         task,
         unit,
         expected,
-        confirm=False,
         ids=None,
         unique=False,
         pose=None,
@@ -79,12 +128,9 @@ class Bench:
         frames=50,
     ):
         base = self.profiles.base(unit)
-        record = self.profiles.current(unit)
-        if revision(record) != expected:
-            raise ValueError("档案已变化，重新加载后再检查")
-        bus, port = record["bus"], record["port"]
+        record = self._record(unit, expected)
         if task == "doctor":
-            return doctor(bus, port)
+            return doctor(record["bus"], record["port"])
         if task == "verify":
             folder = pose_folder(base, record)
             for name in POSES:
@@ -98,15 +144,10 @@ class Bench:
             path = local(base, "hat", "board.json")
             hat.save_new(path, hat.TEMPLATE)
             return dict(result="NOT_RUN", file="hat/board.json")
-        if not self.enabled or confirm is not True:
-            raise ValueError("台架访问未授权，请核对设备后单独确认")
-        if task not in ("probe", "identify", "inspect", "static", "pose", "shadow"):
+        if task not in DEVICE_TASKS:
             raise ValueError("不支持该台架操作")
-        need_bus = task != "inspect"
-        need_port = task in ("inspect", "shadow")
-        if (need_bus and not bus) or (need_port and not port):
-            raise ValueError("请先保存本次任务需要的明确设备节点")
-        issues = doctor(bus if need_bus else None, port if need_port else None)["issues"]
+        bus, port = self._nodes(task, record)
+        issues = doctor(bus, port)["issues"]
         if issues:
             raise ValueError(" · ".join(issues))
         if task == "probe":

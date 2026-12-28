@@ -63,7 +63,7 @@ dynamics sweep:
 
 LAB_ENV := local/training/lab
 LAB_PYTHON := $(LAB_ENV)/bin/python
-.PHONY: lab-setup lab lab-bench lab-smoke lab-original
+.PHONY: lab-setup lab-bench lab-smoke lab-original
 
 lab-setup: web/node_modules/.package-lock.json
 	@test -x "$(LAB_PYTHON)" || uv venv --python 3.12 "$(LAB_ENV)"
@@ -72,9 +72,6 @@ lab-setup: web/node_modules/.package-lock.json
 	uv pip install --native-tls --python "$(LAB_PYTHON)" --torch-backend cpu -r training/lab/torch-requirements.txt
 	uv pip check --python "$(LAB_PYTHON)"
 	$(LAB_PYTHON) -m training.lab.environment
-
-lab: web/dist/index.html
-	./mb console --lab $(ARGS)
 
 lab-bench lab-smoke:
 	@test -x "$(LAB_PYTHON)" || { echo '请先执行 make lab-setup'; exit 2; }

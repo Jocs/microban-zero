@@ -39,7 +39,6 @@ export interface Config {
   lab: boolean
   read_only: boolean
   bench: boolean
-  units: string[]
   running: boolean
 }
 export interface EventRow {

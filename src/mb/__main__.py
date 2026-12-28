@@ -25,17 +25,21 @@ def main(argv=None):
 
         serve(a.port, bench=a.bench, read_only=a.read_only, lab=a.lab)
 
-    p = sub.add_parser("console", help="本地中文中控台，默认离线，仅监听 127.0.0.1")
+    p = sub.add_parser(
+        "console",
+        help="本地中控台与训练台，仅监听 127.0.0.1",
+        description="默认开放仿真、训练与标定。设备诊断须在台架页逐次确认，实机运动禁用。",
+    )
     p.add_argument("--port", type=int, help="本机端口，默认 7819，0 自动分配")
     access = p.add_mutually_exclusive_group()
     access.add_argument(
-        "--bench", action="store_true", help="允许显式确认后的台架任务，无实机运动接口"
+        "--bench", action="store_true", help="台架专用，禁用动作编辑和训练，设备诊断仍需逐次确认"
     )
     access.add_argument(
         "--read-only", action="store_true", help="仅查看记录和复算，禁用修改、仿真操控和台架访问"
     )
     access.add_argument(
-        "--lab", action="store_true", help="本地动作编辑与训练，仅仿真，禁止访问设备"
+        "--lab", action="store_true", help="仿真专用，禁用逐机档案和台架，直接进入训练页"
     )
     p.set_defaults(func=console_command)
 

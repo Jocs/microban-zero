@@ -36,7 +36,9 @@ def example(request, tmp_path_factory):
 def test_console_empty_and_geometry(tmp_path):
     app = Console(tmp_path)
     info = app.config()
-    assert not info["runs"] and not info["running"] and not info["bench"]
+    assert not info["runs"] and not info["running"]
+    assert info["bench"] and info["lab"] and not info["read_only"]
+    assert "units" not in info
     assert info["scopes"]["left_ankle"] == [15, 16]
     assert [len(ids) for ids in info["scopes"].values()] == [2, 6, 12, 19]
     assert info["joints"][6]["id"] == 24 and info["joints"][-1]["index"] is None
@@ -389,7 +391,17 @@ def test_zero_speed_rejects_missing_checks_or_collisions(tmp_path):
 
 def test_local_paths_and_readonly_boundary(tmp_path):
     app = Console(tmp_path, read_only=True)
-    for op in ("command", "start", "profile", "bench", "edit", "sign", "generate"):
+    for op in (
+        "command",
+        "start",
+        "units",
+        "profile",
+        "bench",
+        "benchprepare",
+        "edit",
+        "sign",
+        "generate",
+    ):
         with pytest.raises(PermissionError):
             app.call(op)
     folder = tmp_path / "runs/demo"

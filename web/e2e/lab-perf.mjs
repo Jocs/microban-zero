@@ -17,7 +17,7 @@ if (!Number.isInteger(seconds) || seconds < 10 || seconds > 600) throw Error('du
 // lasts the whole 10 minutes. Short measurements exercise the normal 8/4 setup.
 const envs = seconds > 120 ? 1 : 8
 const workers = seconds > 120 ? 0 : 4
-const service = spawn(resolve(root, '.venv/bin/python'), ['-u', 'web/e2e/serve.py', 'lab'], {
+const service = spawn(resolve(root, '.venv/bin/python'), ['-u', 'web/e2e/serve.py', 'empty'], {
   cwd: root,
   env: { ...process.env, PYTHONPATH: resolve(root, 'src') + ':' + root },
 })

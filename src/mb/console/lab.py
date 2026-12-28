@@ -329,7 +329,7 @@ class Lab:
             raise ValueError("评估来源不匹配")
         if kind in ("clips", "published"):
             if not self.enabled:
-                raise PermissionError("仅训练模式可查看本机动作库")
+                raise PermissionError("当前模式不能查看本机动作库，请使用 make console")
             records = self.library.catalogue(published=kind == "published")
             if kind == "clips":
                 trials = self.list(task="trial", limit=100)["items"]
@@ -734,7 +734,7 @@ class Lab:
 
     def call(self, op, params):
         if op not in PUBLIC and (not self.enabled or op not in PRIVATE):
-            raise PermissionError("请使用 make lab 启动本地训练模式")
+            raise PermissionError("当前模式不允许此训练操作，请使用 make console")
         if op in state.COMMAND:
             if params.keys() != {"run_id", "request_id", "revision"}:
                 raise ValueError("任务控制参数有误")
