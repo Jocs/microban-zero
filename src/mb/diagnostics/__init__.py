@@ -49,7 +49,7 @@ def serial_port(path):
     )
 
 
-def doctor(args):
+def doctor_report(args):
     cmdline = Path("/proc/cmdline")
     consoles = (
         [item for item in cmdline.read_text().split() if item.startswith(("console=", "earlycon"))]
@@ -86,23 +86,26 @@ def doctor(args):
         policy = OnnxPolicy(args.policy)
         if policy.kind == "MOCK":
             findings.append("MOCK 禁止用于实机")
-    report(
-        {
-            "system": platform.platform(),
-            "python": platform.python_version(),
-            "packages": versions,
-            "kernel_console": consoles,
-            "devices_rw": devices,
-            "issues": findings,
-            "check_manually": [
-                "UART 引导日志与 serial-getty 占用",
-                "I²C3 M0/M1 复用与 FUSB302",
-                "核对芯片和固件，策略模型必须匹配关节与资产哈希",
-            ],
-            "motion_enabled": False,
-        }
-    )
-    return 2 if findings else 0
+    return {
+        "system": platform.platform(),
+        "python": platform.python_version(),
+        "packages": versions,
+        "kernel_console": consoles,
+        "devices_rw": devices,
+        "issues": findings,
+        "check_manually": [
+            "UART 引导日志与 serial-getty 占用",
+            "I²C3 M0/M1 复用与 FUSB302",
+            "核对芯片和固件，策略模型必须匹配关节与资产哈希",
+        ],
+        "motion_enabled": False,
+    }
+
+
+def doctor(args):
+    result = doctor_report(args)
+    report(result)
+    return 2 if result["issues"] else 0
 
 
 def probe(args):
