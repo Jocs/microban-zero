@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from . import assets
+from .files import decode
 from .joints import CONFIG_HASH, LOWER, RATE, UPPER, WALK
 
 
@@ -65,15 +66,25 @@ CONTRACT = dict(
 
 def physics_identity():
     """Bind native PPO, MjLab, exported networks and playback to the same assembly."""
-    from .sim import MODEL_NAME, dynamics_hash
-
-    return dict(
-        model=MODEL_NAME,
+    resources = dict(
         asset_sha256=assets.MODEL_HASH,
         cad_sha256=assets.CAD_HASH,
         joint_sha256=CONFIG_HASH,
-        xml_sha256=dynamics_hash(),
     )
+    if Path(__file__).with_name("sim.py").is_file():
+        from .sim import MODEL_NAME, dynamics_hash
+
+        return dict(resources, model=MODEL_NAME, xml_sha256=dynamics_hash())
+    # Only the stripped board runtime omits sim.py. The installer checks this
+    # build-time identity against the control bundle, independent of the policy.
+    frozen = decode((assets.ROOT / "models/physics.json").read_bytes())
+    if (
+        not isinstance(frozen, dict)
+        or frozen.keys() != resources.keys() | {"model", "xml_sha256"}
+        or any(frozen[key] != value for key, value in resources.items())
+    ):
+        raise ValueError("Board model resources mismatch")
+    return frozen
 
 
 def digest(spec):
@@ -117,7 +128,7 @@ class OnnxPolicy:
         import onnxruntime as ort
 
         root = Path(directory)
-        spec = json.loads((root / "manifest.json").read_text())
+        spec = decode((root / "manifest.json").read_bytes())
         weights = (root / "policy.onnx").read_bytes()
         self.model_sha256 = sha256(weights).hexdigest()
         if self.model_sha256 != spec.pop("model_sha256"):
