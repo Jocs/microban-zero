@@ -74,7 +74,11 @@ class RunFilter:
             return False
         if self.parent and (spec.get("parent") or {}).get("run_id") != self.parent:
             return False
-        if self.since is not None and spec["created"] < self.since:
+        # Every run needs a numeric sort key, even when the caller omits "since".
+        created = spec.get("created")
+        if type(created) not in (int, float):
+            return False
+        if self.since is not None and created < self.since:
             return False
         if self.version is not None and (spec.get("clip") or {}).get("version") != self.version:
             return False
