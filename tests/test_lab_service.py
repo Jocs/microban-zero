@@ -842,3 +842,43 @@ def test_failed_launch_keeps_failed_run_and_releases_workspace(app, tmp_path, mo
     assert row["state"] == "failed" and not row["complete_evidence"]
     assert len(launches) == 1 and app.lab.child is None
     os.close(lab.exclusive(tmp_path))
+
+
+def test_failed_watcher_start_reaps_worker_before_releasing_workspace(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    app = Console(tmp_path, lab=True)
+    request = dict(request_id=uid(), task="trial", confirm=True, clip=dict(id="sample", version=1))
+    popen = subprocess.Popen
+    workers = []
+
+    def idle_worker(command, **kwargs):
+        # Retain the real session, pipe and inherited workspace lock without running training.
+        proc = popen([sys.executable, "-c", "import time; time.sleep(60)"], **kwargs)
+        workers.append(proc)
+        return proc
+
+    def refuse_start(thread):
+        raise RuntimeError("cannot start watcher")
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(subprocess, "Popen", idle_worker)
+            patch.setattr(threading.Thread, "start", refuse_start)
+            with pytest.raises(RuntimeError, match="cannot start watcher"):
+                app.call("labstart", **request)
+
+        (worker,) = workers
+        assert worker.returncode is not None and worker.stdin.closed
+        assert app.lab.child is app.lab.owned is app.lab.thread is None
+        assert app.call("labactive") is None
+        assert app.call("labstart", **request)["state"] == "failed"
+        os.close(lab.exclusive(tmp_path))
+        app.close()
+    finally:
+        for proc in workers:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+            proc.stdin.close()

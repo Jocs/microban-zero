@@ -528,19 +528,19 @@ class Lab:
                     raise ValueError("重复请求编号与任务内容不符")
                 return self.status(run_id)
             fd = exclusive(self.root)
+            proc = None
             try:
                 self._prepare_run(folder, task, options, clip, parent, signature)
                 proc = self._launch_worker(folder, task, fd)
-                # The watcher owns our lock descriptor once its thread starts.
-                self.issue = None
-                self.child = proc
-                self.owned = folder
-                self.thread = threading.Thread(
-                    target=self.watch, args=(proc, folder, fd), daemon=True
-                )
-                self.thread.start()
+                watcher = threading.Thread(target=self.watch, args=(proc, folder, fd), daemon=True)
+                watcher.start()
             except BaseException:
                 try:
+                    if proc is not None:
+                        # No watcher can reap this session. The child inherited the lock.
+                        self.kill_group(proc, signal.SIGKILL)
+                        proc.wait()
+                        proc.stdin.close()
                     if local(folder, "status.json").is_file():
                         state.update(
                             folder, "failed", reason="任务启动失败，请检查空间、权限与训练环境"
@@ -548,6 +548,11 @@ class Lab:
                 finally:
                     os.close(fd)
                 raise
+            # Publish only a started watcher. Its final cleanup also takes self.guard.
+            self.issue = None
+            self.child = proc
+            self.owned = folder
+            self.thread = watcher
         return self.status(run_id)
 
     def _prepare_run(self, folder, task, options, clip, parent, signature):
