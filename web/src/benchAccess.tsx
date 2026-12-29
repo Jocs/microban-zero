@@ -23,8 +23,13 @@ export type BenchRequest = { unit: string; expected: string } & (
   | { task: Exclude<BenchTask, 'inspect' | 'shadow' | 'pose'> }
 )
 
-export function useDeviceConfirmation(profile: Profile, blocked: boolean, identityDraft?: Fields) {
-  const { show, close } = useFeedback()
+export function useSingleAccess(
+  op: 'benchprepare' | 'boardprepare',
+  target: unknown,
+  blocked: boolean,
+  draft?: unknown,
+) {
+  const { close } = useFeedback()
   const pending = useRef<AbortController | null>(null)
   useEffect(() => {
     function hide() {
@@ -35,8 +40,33 @@ export function useDeviceConfirmation(profile: Profile, blocked: boolean, identi
       document.removeEventListener('visibilitychange', hide)
       pending.current?.abort()
     }
-  }, [profile, blocked, identityDraft])
+  }, [target, blocked, draft])
 
+  return async (request: object, confirm: (seconds: number) => Promise<boolean>) => {
+    if (pending.current) return
+    const controller = new AbortController()
+    pending.current = controller
+    const { signal } = controller
+    try {
+      const { ticket, expires_in } = await api<{ ticket: string; expires_in: number }>(op, request, {
+        signal,
+      })
+      if (signal.aborted || document.hidden || document.querySelector('dialog[open]')) return
+      signal.addEventListener('abort', close, { once: true })
+      const confirmed = await confirm(expires_in)
+      if (!confirmed || signal.aborted || document.hidden) return
+      return { ticket, confirm: true }
+    } catch (e) {
+      if (!signal.aborted) throw e
+    } finally {
+      pending.current = null
+    }
+  }
+}
+
+export function useDeviceConfirmation(profile: Profile, blocked: boolean, identityDraft?: Fields) {
+  const { show } = useFeedback()
+  const access = useSingleAccess('benchprepare', profile, blocked, identityDraft)
   function confirm(request: BenchRequest, title: string, ids: string, seconds: number) {
     const { task } = request
     const init = task === 'static' || task === 'pose'
@@ -65,26 +95,6 @@ export function useDeviceConfirmation(profile: Profile, blocked: boolean, identi
     )
   }
 
-  return async (request: BenchRequest, title: string, ids: string) => {
-    if (pending.current) return
-    const controller = new AbortController()
-    pending.current = controller
-    const { signal } = controller
-    try {
-      const { ticket, expires_in } = await api<{ ticket: string; expires_in: number }>(
-        'benchprepare',
-        request,
-        { signal },
-      )
-      if (signal.aborted || document.hidden || document.querySelector('dialog[open]')) return
-      signal.addEventListener('abort', close, { once: true })
-      const confirmed = await confirm(request, title, ids, expires_in)
-      if (!confirmed || signal.aborted || document.hidden) return
-      return { ticket, confirm: true }
-    } catch (e) {
-      if (!signal.aborted) throw e
-    } finally {
-      pending.current = null
-    }
-  }
+  return (request: BenchRequest, title: string, ids: string) =>
+    access(request, (seconds) => confirm(request, title, ids, seconds))
 }

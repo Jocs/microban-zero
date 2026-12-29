@@ -39,6 +39,7 @@ export interface Config {
   lab: boolean
   read_only: boolean
   bench: boolean
+  board: boolean
   running: boolean
 }
 export interface EventRow {

@@ -4,7 +4,17 @@ import { once } from 'node:events'
 import { spawn } from 'node:child_process'
 import { resolve } from 'node:path'
 
-type Mode = 'lab' | 'bench' | 'no_torch' | 'empty' | 'records' | 'readonly' | 'shadow' | 'truncated'
+type Mode =
+  | 'board'
+  | 'no-hat'
+  | 'lab'
+  | 'bench'
+  | 'no_torch'
+  | 'empty'
+  | 'records'
+  | 'readonly'
+  | 'shadow'
+  | 'truncated'
 export const test = base.extend<{ boot: (mode?: Mode, page?: string) => Promise<string> }>({
   boot: async ({ page, context }, use) => {
     const errors: string[] = []

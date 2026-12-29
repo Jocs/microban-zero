@@ -16,6 +16,7 @@ jobs:
       - run: make setup
       - run: make lint
       - run: make test
+      - run: make board-check
       - run: make console-build
       - run: make demo
       - run: make sim-smoke

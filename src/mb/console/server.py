@@ -26,7 +26,8 @@ from mb.joints import JOINTS, ROOT
 from mb.locking import exclusive
 
 from . import evidence, history
-from .bench import Bench, doctor
+from .bench import DEVICE_TASKS, Bench, doctor
+from .board import BoardDiagnostics
 from .files import local
 from .geometry import geometry
 from .lab import PUBLIC, Lab
@@ -51,7 +52,7 @@ READ = {
 
 
 class Console:
-    def __init__(self, root, *, bench=False, read_only=False, lab=False):
+    def __init__(self, root, *, bench=False, read_only=False, lab=False, board=None):
         if sum(map(bool, (bench, read_only, lab))) > 1:
             raise ValueError("仿真专用、台架专用和只读模式互斥")
         # The optional flags restrict the default console. Enabling the bench
@@ -61,6 +62,9 @@ class Console:
         self.profiles = Profiles(local(root, "local"))
         self.live = Simulation(self.runs)
         self.bench = Bench(self.runs, self.profiles, not (lab or read_only))
+        self.board = (
+            BoardDiagnostics(self.runs, board) if board is not None and self.bench.enabled else None
+        )
         self.read_only = read_only
         self.task = threading.Lock()
         self.token = secrets.token_hex(32)
@@ -89,6 +93,7 @@ class Console:
             poses=POSES,
             read_only=self.read_only,
             bench=self.bench.enabled,
+            board=self.board is not None,
             lab=self.lab.enabled,
             runs=history.runs(self.runs),
             running=self.live.running,
@@ -100,6 +105,10 @@ class Console:
         if op.startswith("lab"):
             return self._call_lab(op, params)
         if op in ("start", "generate"):
+            return self._run_task(op, params)
+        if op in ("boardstatus", "boardprepare", "boardrun"):
+            if not self.board:
+                raise PermissionError("本次会话未指定板端或已禁用台架")
             return self._run_task(op, params)
         if op in ("units", "profile", "edit", "sign", "bench", "benchprepare"):
             if not self.bench.enabled:
@@ -181,7 +190,16 @@ class Console:
                 # The live worker can exit independently of the request thread.
                 # Always own a separate lock before touching a profile or device.
                 fd = exclusive(self.runs.parent)
+                if (
+                    self.board
+                    and op in ("bench", "benchprepare")
+                    and params.get("task") in DEVICE_TASKS
+                ):
+                    raise PermissionError("已指定板端，禁止访问中控主机设备")
                 result = {
+                    "boardstatus": self.board and self.board.status,
+                    "boardprepare": self.board and self.board.prepare,
+                    "boardrun": self.board and self.board.run,
                     "bench": self.bench.run,
                     "benchprepare": self.bench.prepare,
                     "edit": self.profiles.edit,
@@ -390,7 +408,13 @@ def serve(port, **kwargs):
         print("默认端口 7819 已在使用，将为中控台另选空闲端口。", flush=True)
         listener = server(0, **kwargs)
     with listener as http:
-        route = "#lab" if kwargs.get("lab") else "#bench" if kwargs.get("bench") else ""
+        route = (
+            "#lab"
+            if kwargs.get("lab")
+            else "#bench"
+            if kwargs.get("bench") or kwargs.get("board")
+            else ""
+        )
         print(
             f"Microban Zero · http://127.0.0.1:{http.server_port}/{route} · Ctrl+C 退出", flush=True
         )

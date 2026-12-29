@@ -2094,3 +2094,31 @@
     }
   }
 }
+
+@layer components {
+  .board-panel {
+    margin-bottom: var(--gap);
+    overflow-wrap: anywhere;
+  }
+  .board-panel .panel-head {
+    flex-wrap: wrap;
+  }
+  .board-panel .facts {
+    padding: 6px 0 0;
+  }
+  .board-read {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    gap: 12px 32px;
+  }
+  #board-ids {
+    min-width: min(200px, 100%);
+    font-size: 13px;
+    height: 40px;
+  }
+  @media (max-width: 1060px) {
+    .board-read {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

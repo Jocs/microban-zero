@@ -20,6 +20,7 @@ import { taskNodes, useDeviceConfirmation, type BenchTask, type BenchRequest } f
 import { useStation } from './station'
 import { useLab, useRead } from './lab/context'
 import { Dropdown } from './Dropdown'
+import { Board } from './Board'
 import { Viewer } from './viewer/Viewer'
 
 const pages = { axis: '逐轴标定', identity: '板卡与设备', imu: 'IMU 台架', audit: '审计与版本' }
@@ -635,7 +636,7 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
           blocked ||
           running ||
           missingNode ||
-          (nodes.length > 0 && !!drafts.identity) ||
+          (nodes.length > 0 && (config.board || !!drafts.identity)) ||
           (key === 'shadow' && !policy)
         }
       >
@@ -676,11 +677,13 @@ function Diagnostics({ p, sensor = false, update }: { p: Profile; sensor?: boole
         <div>
           <strong>{running ? '正在执行台架任务' : '设备已锁定'}</strong>
           <div>
-            {drafts.identity
-              ? '请先保存档案信息，再选择设备诊断。'
-              : sensor && !p.record.bus
-                ? '请先在「板卡与设备」保存 I²C 节点。'
-                : '保存对应的 I²C 或串口节点后，选择诊断并单次确认。实机运动禁用。'}
+            {config.board
+              ? '本次会话仅允许上方的 ZERO 只读诊断，已禁用本机设备。'
+              : drafts.identity
+                ? '请先保存档案信息，再选择设备诊断。'
+                : sensor && !p.record.bus
+                  ? '请先在「板卡与设备」保存 I²C 节点。'
+                  : '保存对应的 I²C 或串口节点后，选择诊断并单次确认。实机运动禁用。'}
           </div>
         </div>
       </div>
@@ -977,6 +980,7 @@ function Editor({ p }: { p: Profile }) {
   )
 }
 export function Bench() {
+  const blocked = useBenchBlocked()
   const { config, profile, setProfile } = useStation()
   const [error, setError] = useState('')
   useEffect(() => {
@@ -994,9 +998,14 @@ export function Bench() {
     return (
       <div className="notice">仿真专用模式不读取或修改逐机档案。请使用 make console 打开完整中控台。</div>
     )
-  return profile ? (
-    <Editor key={profile.unit} p={profile} />
-  ) : (
-    <div className="notice">{error || '读取本机审计结果…'}</div>
+  return (
+    <>
+      {config.board && <Board blocked={blocked} />}
+      {profile ? (
+        <Editor key={profile.unit} p={profile} />
+      ) : (
+        <div className="notice">{error || '读取本机审计结果…'}</div>
+      )}
+    </>
   )
 }

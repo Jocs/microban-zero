@@ -48,6 +48,9 @@ const tasks: Record<string, string> = {
   edit: '保存标定',
   sign: '保存复核版',
   bench: '台架任务',
+  boardstatus: '读取板端状态',
+  boardprepare: '核对板端访问',
+  boardrun: '板端只读诊断',
   replay: '逐帧复算',
 }
 type JournalEntry = {

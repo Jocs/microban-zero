@@ -13,8 +13,8 @@ test:
 	$(PYTHON) -m pytest -q
 
 lint:
-	.venv/bin/ruff check src tests training hardware web/e2e/serve.py
-	.venv/bin/ruff format --check src tests training hardware web/e2e/serve.py
+	.venv/bin/ruff check src tests training hardware board web/e2e/serve.py
+	.venv/bin/ruff format --check src tests training hardware board web/e2e/serve.py
 
 web/node_modules/.package-lock.json: web/package.json web/package-lock.json
 	npm ci --prefix web --ignore-scripts --no-audit --no-fund
@@ -79,3 +79,19 @@ lab-bench lab-smoke:
 
 lab-original:
 	$(PYTHON) -m training.lab.original --fetch
+
+.PHONY: board-package provision deploy logs rollback board-sim board-stop board-check
+board-package:
+	$(PYTHON) -m board.package $(ARGS)
+
+provision deploy logs rollback:
+	$(PYTHON) -m board.cli $@ $(ARGS)
+
+board-sim:
+	$(PYTHON) -m board.cli sim $(ARGS)
+
+board-stop:
+	$(PYTHON) -m board.cli stop $(ARGS)
+
+board-check:
+	$(PYTHON) -m board.check $(ARGS)

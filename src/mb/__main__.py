@@ -21,9 +21,15 @@ def main(argv=None):
     p.set_defaults(func=lambda a: replay(a.log) and 0)
 
     def console_command(a):
+        from .board_client import BoardClient
         from .console.server import serve
 
-        serve(a.port, bench=a.bench, read_only=a.read_only, lab=a.lab)
+        options = dict(bench=a.bench, read_only=a.read_only, lab=a.lab)
+        if a.board is not None or a.board_sim is not None:
+            if a.lab:
+                raise ValueError("训练模式不能连接板端")
+            options["board"] = BoardClient(host=a.board, simulation=a.board_sim)
+        serve(a.port, **options)
 
     p = sub.add_parser(
         "console",
@@ -31,6 +37,9 @@ def main(argv=None):
         description="默认开放仿真、训练与标定。设备诊断须在台架页逐次确认，实机运动禁用。",
     )
     p.add_argument("--port", type=int, help="本机端口，默认 7819，0 自动分配")
+    board = p.add_mutually_exclusive_group()
+    board.add_argument("--board", help="台架诊断目标，已核验 SSH 主机别名或 user@host")
+    board.add_argument("--board-sim", type=Path, help="只连接指定的模拟板目录")
     access = p.add_mutually_exclusive_group()
     access.add_argument(
         "--bench", action="store_true", help="台架专用，禁用动作编辑和训练，设备诊断仍需逐次确认"

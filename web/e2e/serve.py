@@ -5,8 +5,10 @@ import signal
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
+from mb.board import Board
 from mb.console.server import server
 from mb.demo import demo
 from mb.diagnostics import feetech
@@ -15,6 +17,22 @@ from mb.records import metadata, save
 
 
 def fixture(root, mode):
+    if mode in ("board", "no-hat"):
+        release = root / ("c" * 64)
+        save(
+            root / "config.json",
+            dict(
+                schema="mb.board.config.v1",
+                unit="zero-01",
+                scenario="healthy" if mode == "board" else "no-hat",
+                bus="/dev/i2c-3",
+                port="/dev/ttyS2",
+            ),
+        )
+        save(
+            release / "manifest.json", dict(schema="mb.board.v1", target="simulation", version="v1")
+        )
+        return SimpleNamespace(call=Board(root, release).request)
     if mode == "no_torch":
         from training.lab import environment
 
@@ -68,12 +86,17 @@ if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         directory = Path(folder)
         mode = sys.argv[1]
-        fixture(directory, mode)
+        board = fixture(directory, mode)
         # Even a confirmed request cannot reach a host bus from a browser test.
         with (
             patch("mb.console.bench.doctor", return_value={"issues": ["离线测试，未连接设备"]}),
             server(
-                0, directory, read_only=mode == "readonly", lab=mode == "lab", bench=mode == "bench"
+                0,
+                directory,
+                board=board,
+                read_only=mode == "readonly",
+                lab=mode == "lab",
+                bench=mode == "bench",
             ) as http,
         ):
             # Server.__exit__ closes both real-time control and the training
