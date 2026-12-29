@@ -5,7 +5,7 @@
 
 Microban Zero 是一款可 3D 打印的双足人形机器人，独立复刻自 [Rhoban Microban](https://github.com/Rhoban/microban)。我们保留原机的头型、胸壳、四肢比例和 19 条关节轴线，只为飞特 HD-1910-C001、瑞莎 ZERO 3W 和 Pollen C1 的安装与走线做局部修改。[改型 CAD](models/cad/parts.json) 零位高度约 **32.7 cm**，整机估算质量约 **892 g**。
 
-**M0 离线演示已完成，正在准备 M1 量规试印和左踝试装。** 你可以在电脑上分解模型、逐轴检查运动、观察浅蹲和故障保护。M2 步态尚未通过仿真验收，M3 实机部署尚未开始。[查看各阶段已完成和待完成的工作](docs/progress.md)
+**M0 离线演示已完成，正在准备 M1 量规试印和左踝试装。** 你可以在电脑上分解模型、逐轴检查运动、观察浅蹲和故障保护。M2 步态尚未通过仿真验收，M3 [板端诊断包](docs/deployment.md)已在未接 HAT 的 ZERO 3W 上完成首次部署。[查看各阶段已完成和待完成的工作](docs/progress.md)
 
 | [CAD 装配查看器](hardware/print/README.md) | [MuJoCo 物理仿真](docs/dynamics.md) |
 |:---:|:---:|
@@ -46,6 +46,16 @@ make console
 - **准备标定**　在「台架与标定」选择左踝，查看 ID 15、16 的缺项。零位和正方向只在屏幕上展示。设备默认锁定，诊断需按次确认。实测、签核和台架访问见[逐机标定](docs/diagnostics.md#使用中控台)。
 
 仅查看已有记录可执行 `./mb console --read-only`。有关前端开发、浏览器测试和数据目录，见[中控台使用说明](docs/console.md#3-操作者从哪里开始)。
+
+### 没有 HAT 时试用板端诊断
+
+```sh
+make board-check
+make board-sim
+make console ARGS="--bench --board-sim runs/board/sim"
+```
+
+第一条命令自动验证缺板、正常回包、IMU 不符和舵机坏包。后两条启动模拟板和中控，点「读取板端状态」查看缺板原因。切换场景、读取指定舵机和导出记录见[板端诊断版指南](docs/deployment.md)。退出中控后用 `make board-stop ARGS="--sim runs/board/sim"` 停止模拟板。所有模拟记录均与实机标定分开。
 
 ### 在 Mac 上编辑和训练浅蹲
 
